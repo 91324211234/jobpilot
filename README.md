@@ -3,6 +3,7 @@
 > 基于 **Python + Streamlit + DeepSeek + 本地向量 RAG + 标准 JSON-RPC 2.0 MCP 服务 + 多智能体工作流** 打造的端到端靶向求职辅助系统。
 
 🌐 **在线演示地址**：http://120.26.27.200/jobpilot/  
+📘 **零基础保姆级使用手册**：[JobPilot使用手册.md](./JobPilot使用手册.md)  
 📖 **项目介绍与 5 分钟汇报手册**：[JobPilot项目汇报手册（小白秒懂版）.md](./JobPilot项目汇报手册（小白秒懂版）.md)
 
 ---
