@@ -20,133 +20,242 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 st.set_page_config(
-    page_title="JobPilot AI · 智能靶向求职陪跑平台",
+    page_title="JobPilot AI · 智能求职工作台",
     page_icon="🎯",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# ---------- 正式商务级定制 CSS ----------
+# ---------- AWS Cloudscape / Lightsail 极简清爽商务样式 ----------
 st.markdown(
     """
 <style>
-  /* 全局背景与字体 */
+  /* 1. 纯净留白画布与居中最大宽度（告别拥挤平铺） */
   .stApp {
-    background-color: #F8FAFC;
-    font-family: "Microsoft YaHei", "PingFang SC", -apple-system, BlinkMacSystemFont, sans-serif;
-  }
-  /* 侧边栏深浅协调 */
-  section[data-testid="stSidebar"] {
     background-color: #FFFFFF;
-    border-right: 1px solid #E2E8F0;
+    color: #0F1419;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
   }
-  /* 顶部 Hero 商务横幅 */
-  .hero-banner {
-    background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 58%, #2563EB 100%);
-    color: #FFFFFF;
-    padding: 26px 32px;
-    border-radius: 14px;
-    margin-bottom: 20px;
-    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  .main .block-container {
+    max-width: 1060px;
+    padding-top: 2.2rem;
+    padding-bottom: 4.5rem;
+    padding-left: 2.5rem;
+    padding-right: 2.5rem;
   }
-  .hero-title {
-    font-size: 28px;
+
+  /* 2. AWS 风格极简浅灰左侧导航栏 */
+  section[data-testid="stSidebar"] {
+    background-color: #FAFAFA;
+    border-right: 1px solid #EAEDED;
+    width: 248px !important;
+  }
+  section[data-testid="stSidebar"] > div {
+    padding-top: 1.4rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  .nav-brand {
+    font-size: 18px;
     font-weight: 700;
-    letter-spacing: 0.5px;
-    margin: 0 0 6px 0;
-    color: #FFFFFF;
-  }
-  .hero-subtitle {
-    font-size: 14.5px;
-    color: #DBEAFE;
-    margin: 0 0 14px 0;
-  }
-  .hero-pills {
+    color: #0F1419;
+    letter-spacing: -0.2px;
+    margin-bottom: 2px;
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
   }
-  .hero-pill {
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    color: #F8FAFC;
-    padding: 4px 12px;
-    border-radius: 999px;
-    font-size: 12.5px;
-    font-weight: 500;
+  .nav-sub {
+    font-size: 12px;
+    color: #687078;
+    margin-bottom: 18px;
   }
-  /* 关键词胶囊 */
+  /* 将左侧单选框美化为 AWS 扁平清爽菜单 */
+  section[data-testid="stSidebar"] div[role="radiogroup"] {
+    gap: 2px;
+  }
+  section[data-testid="stSidebar"] div[role="radiogroup"] label {
+    padding: 8px 12px !important;
+    border-radius: 6px;
+    margin: 0 !important;
+    transition: background-color 0.15s ease;
+    cursor: pointer;
+  }
+  section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
+    background-color: #F0F3F5;
+  }
+  section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child {
+    display: none; /* 隐藏圆点，呈现纯粹导航文字风格 */
+  }
+  section[data-testid="stSidebar"] div[role="radiogroup"] label[data-checked="true"],
+  section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
+    background-color: #EEF6FC;
+  }
+  section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {
+    color: #0972D3 !important;
+    font-weight: 700 !important;
+  }
+  section[data-testid="stSidebar"] div[role="radiogroup"] p {
+    font-size: 14px;
+    color: #354150;
+  }
+
+  /* 3. AWS 风格页面标题区 */
+  .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding-bottom: 14px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid #EAEDED;
+  }
+  .page-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: #0F1419;
+    margin: 0;
+    line-height: 1.25;
+  }
+  .page-desc {
+    font-size: 13.5px;
+    color: #5F6B7A;
+    margin-top: 5px;
+  }
+
+  /* 4. AWS Lightsail 风格三列元数据概览卡 */
+  .aws-card {
+    background: #FFFFFF;
+    border: 1px solid #D5DBDB;
+    border-radius: 10px;
+    padding: 18px 22px;
+    margin-bottom: 22px;
+  }
+  .aws-card-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+  }
+  .aws-kv-label {
+    font-size: 12px;
+    color: #5F6B7A;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+  .aws-kv-val {
+    font-size: 14px;
+    color: #0F1419;
+    font-weight: 600;
+  }
+  .status-green {
+    color: #037F0C;
+    font-weight: 600;
+  }
+  .status-amber {
+    color: #8D6605;
+    font-weight: 600;
+  }
+
+  /* 5. AWS 风格柔和提示横幅（复刻截图中的金边浅黄提示条） */
+  .aws-notice {
+    background: #FFFDF3;
+    border: 1px solid #C2A44F;
+    border-radius: 10px;
+    padding: 14px 18px;
+    margin-bottom: 20px;
+    font-size: 13.5px;
+    color: #354150;
+    line-height: 1.6;
+  }
+  .aws-notice b {
+    color: #0F1419;
+  }
+
+  /* 6. AWS Cloudscape 胶囊按钮风格 */
+  .stButton > button, .stDownloadButton > button {
+    border-radius: 20px !important;
+    font-size: 13.5px !important;
+    font-weight: 600 !important;
+    padding: 0.42rem 1.15rem !important;
+    transition: all 0.15s ease !important;
+  }
+  .stButton > button[kind="secondary"], .stDownloadButton > button[kind="secondary"] {
+    background-color: #FFFFFF !important;
+    color: #0972D3 !important;
+    border: 1.5px solid #0972D3 !important;
+  }
+  .stButton > button[kind="secondary"]:hover, .stDownloadButton > button[kind="secondary"]:hover {
+    background-color: #F2F8FD !important;
+    border-color: #033160 !important;
+    color: #033160 !important;
+  }
+  .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
+    background-color: #0972D3 !important;
+    color: #FFFFFF !important;
+    border: 1.5px solid #0972D3 !important;
+  }
+  .stButton > button[kind="primary"]:hover, .stDownloadButton > button[kind="primary"]:hover {
+    background-color: #033160 !important;
+    border-color: #033160 !important;
+  }
+
+  /* 7. 柔和关键词标签与区块标题 */
+  .sec-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #0F1419;
+    margin: 18px 0 10px 0;
+  }
   .kw-wrap {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-top: 6px;
-    margin-bottom: 10px;
+    margin: 6px 0 12px 0;
   }
   .kw-hit {
-    background: #ECFDF5;
-    color: #065F46;
-    border: 1px solid #A7F3D0;
-    padding: 3px 10px;
-    border-radius: 999px;
+    background: #F2FBF5;
+    color: #037F0C;
+    border: 1px solid #B7E4C7;
+    padding: 2px 10px;
+    border-radius: 14px;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 500;
   }
   .kw-miss {
-    background: #FEF2F2;
-    color: #991B1B;
-    border: 1px solid #FECACA;
-    padding: 3px 10px;
-    border-radius: 999px;
+    background: #FFF5F5;
+    color: #B42318;
+    border: 1px solid #FECDCA;
+    padding: 2px 10px;
+    border-radius: 14px;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 500;
   }
-  /* 指标卡片 */
-  .info-card {
+
+  /* 8. 工作流追踪卡片 */
+  .trace-row {
     background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 12px;
-    padding: 16px 20px;
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-    margin-bottom: 12px;
-  }
-  .info-card-title {
-    font-size: 15px;
-    font-weight: 700;
-    color: #0F172A;
-    margin-bottom: 8px;
-  }
-  .ats-badge {
-    display: inline-block;
-    background: #EFF6FF;
-    color: #1D4ED8;
-    border: 1px solid #BFDBFE;
-    padding: 4px 12px;
+    border: 1px solid #EAEDED;
+    border-left: 3px solid #0972D3;
     border-radius: 6px;
-    font-size: 13px;
-    font-weight: 600;
+    padding: 10px 14px;
     margin-bottom: 10px;
+    font-size: 13px;
   }
-  /* 侧边栏追踪卡片 */
-  .trace-card {
-    background: #F8FAFC;
-    border-left: 3px solid #2563EB;
-    padding: 8px 10px;
-    border-radius: 6px;
-    margin-bottom: 8px;
-    font-size: 12.5px;
-  }
-  .trace-card.warn { border-left-color: #D97706; background: #FFFBEB; }
-  .trace-card.blocked { border-left-color: #DC2626; background: #FEF2F2; }
-  /* 隐藏多余默认顶栏装饰，保持正式感 */
+  .trace-row.warn { border-left-color: #B8860B; background: #FFFDF5; }
+  .trace-row.blocked { border-left-color: #D91515; background: #FFF5F5; }
+
+  /* 9. 清理默认多余装饰 */
   #MainMenu { visibility: hidden; }
   footer { visibility: hidden; }
+  header[data-testid="stHeader"] {
+    background-color: rgba(255, 255, 255, 0.92);
+    border-bottom: 1px solid #EAEDED;
+  }
 </style>
 """,
     unsafe_allow_html=True,
 )
 
-# ---------- 多场景内置测试数据（体现可推广性） ----------
+# ---------- 示例场景 ----------
 SCENARIOS = {
     "AI / Python 开发岗（校招）": {
         "role": "AI 应用开发工程师（Python）",
@@ -198,6 +307,24 @@ PRESETS = {
     "自定义兼容接口": ("", "", ""),
 }
 
+NAV_ITEMS = [
+    "概览与简历配置",
+    "批量岗位海选",
+    "简历诊断与重构",
+    "企业实时背调",
+    "模拟面试间",
+    "7 天冲刺计划",
+    "系统监控与 MCP",
+]
+
+INTENT_TO_NAV = {
+    "screen": "批量岗位海选",
+    "resume": "简历诊断与重构",
+    "company": "企业实时背调",
+    "interview": "模拟面试间",
+    "roadmap": "7 天冲刺计划",
+}
+
 
 @st.cache_resource
 def get_knowledge_base() -> LocalKnowledgeBase:
@@ -206,20 +333,29 @@ def get_knowledge_base() -> LocalKnowledgeBase:
 
 def init_session_state() -> None:
     default_sc = SCENARIOS["AI / Python 开发岗（校招）"]
+    env_key = os.getenv("OPENAI_API_KEY", "").strip()
     defaults: Dict[str, Any] = {
+        "nav_page": "概览与简历配置",
+        "demo_mode": not bool(env_key),
+        "api_key": env_key,
+        "base_url": os.getenv("OPENAI_BASE_URL", "https://api.deepseek.com/v1"),
+        "model": os.getenv("OPENAI_MODEL", "deepseek-chat"),
+        "vision_model": os.getenv("VISION_MODEL", ""),
+        "tavily_key": os.getenv("TAVILY_API_KEY", ""),
         "resume_text": default_sc["resume"],
         "resume_preview_png": None,
-        "parse_method": "内置示例简历（可直接上传 PDF/图片替换）",
+        "parse_method": "示例场景：AI / Python 校招",
         "jd_text": default_sc["jd"],
         "target_role": default_sc["role"],
+        "company_input_val": "字节跳动",
         "traces": [],
         "mcp_logs": [],
         "intent_hint": None,
+        "batch_jobs": [],
+        "batch_screen_result": None,
         "diagnosis_result": None,
         "company_result": None,
         "roadmap_result": None,
-        "batch_jobs": [],
-        "batch_screen_result": None,
         "interview_active": False,
         "interview_finished": False,
         "interview_round": 0,
@@ -240,7 +376,7 @@ def record_telemetry(traces: List[TraceStep], mcp_logs: List[Dict[str, Any]] | N
         st.session_state["mcp_logs"] = mcp_logs
 
 
-# ---------- Plotly 商业级可视化图表 ----------
+# ---------- 清爽白底 Plotly 图表 ----------
 def build_gauge_chart(current_score: int, projected_score: int) -> go.Figure:
     fig = go.Figure(
         go.Indicator(
@@ -248,36 +384,32 @@ def build_gauge_chart(current_score: int, projected_score: int) -> go.Figure:
             value=current_score,
             delta={
                 "reference": projected_score,
-                "increasing": {"color": "#10B981"},
-                "decreasing": {"color": "#2563EB"},
-                "prefix": "距离优化目标 ",
+                "increasing": {"color": "#037F0C"},
+                "decreasing": {"color": "#0972D3"},
+                "prefix": "距优化目标 ",
                 "suffix": " 分",
             },
-            title={"text": "人岗综合匹配度（满分 100）", "font": {"size": 15, "color": "#0F172A"}},
-            number={"font": {"size": 42, "color": "#1E3A8A"}, "suffix": "分"},
+            title={"text": "人岗综合匹配度", "font": {"size": 14, "color": "#0F1419"}},
+            number={"font": {"size": 38, "color": "#0972D3"}, "suffix": "分"},
             gauge={
-                "axis": {"range": [0, 100], "tickwidth": 1, "tickcolor": "#94A3B8"},
-                "bar": {"color": "#2563EB", "thickness": 0.28},
-                "bgcolor": "#F1F5F9",
+                "axis": {"range": [0, 100], "tickwidth": 1, "tickcolor": "#B8C2CC"},
+                "bar": {"color": "#0972D3", "thickness": 0.25},
+                "bgcolor": "#F4F6F8",
                 "borderwidth": 0,
                 "steps": [
-                    {"range": [0, 50], "color": "#FEE2E2"},
-                    {"range": [50, 75], "color": "#FEF3C7"},
-                    {"range": [75, 100], "color": "#D1FAE5"},
+                    {"range": [0, 50], "color": "#FDECEC"},
+                    {"range": [50, 75], "color": "#FFF7E6"},
+                    {"range": [75, 100], "color": "#EAF8EE"},
                 ],
-                "threshold": {
-                    "line": {"color": "#059669", "width": 4},
-                    "thickness": 0.8,
-                    "value": projected_score,
-                },
+                "threshold": {"line": {"color": "#037F0C", "width": 3}, "thickness": 0.78, "value": projected_score},
             },
         )
     )
     fig.update_layout(
-        height=260,
-        margin=dict(l=20, r=20, t=42, b=10),
-        paper_bgcolor="rgba(0,0,0,0)",
-        font={"family": "Microsoft YaHei, PingFang SC, sans-serif"},
+        height=245,
+        margin=dict(l=20, r=20, t=38, b=8),
+        paper_bgcolor="#FFFFFF",
+        font={"family": "-apple-system, Microsoft YaHei, sans-serif"},
     )
     return fig
 
@@ -285,70 +417,56 @@ def build_gauge_chart(current_score: int, projected_score: int) -> go.Figure:
 def build_radar_chart(
     current_dims: Dict[str, int],
     projected_dims: Dict[str, int] | None = None,
-    title: str = "五维竞争力对比雷达图",
+    title: str = "五维竞争力对比",
 ) -> go.Figure:
     categories = list(current_dims.keys())
     cur_vals = list(current_dims.values())
-    categories_closed = categories + [categories[0]]
-    cur_closed = cur_vals + [cur_vals[0]]
+    cats_c = categories + [categories[0]]
+    cur_c = cur_vals + [cur_vals[0]]
 
     fig = go.Figure()
     if projected_dims:
-        proj_vals = [projected_dims[c] for c in categories]
-        proj_closed = proj_vals + [proj_vals[0]]
+        proj_c = [projected_dims[c] for c in categories] + [projected_dims[categories[0]]]
         fig.add_trace(
             go.Scatterpolar(
-                r=proj_closed,
-                theta=categories_closed,
+                r=proj_c,
+                theta=cats_c,
                 fill="toself",
                 name="STAR 重构后预期",
-                line=dict(color="#10B981", width=2, dash="dash"),
-                fillcolor="rgba(16, 185, 129, 0.16)",
+                line=dict(color="#037F0C", width=2, dash="dash"),
+                fillcolor="rgba(3, 127, 12, 0.10)",
             )
         )
-
     fig.add_trace(
         go.Scatterpolar(
-            r=cur_closed,
-            theta=categories_closed,
+            r=cur_c,
+            theta=cats_c,
             fill="toself",
-            name="当前水平" if projected_dims else "面试评估得分",
-            line=dict(color="#2563EB", width=2.5),
-            fillcolor="rgba(37, 99, 235, 0.22)",
+            name="当前水平" if projected_dims else "面试表现得分",
+            line=dict(color="#0972D3", width=2.2),
+            fillcolor="rgba(9, 114, 211, 0.15)",
         )
     )
-
     fig.update_layout(
-        title={"text": title, "font": {"size": 15, "color": "#0F172A"}, "x": 0.5},
+        title={"text": title, "font": {"size": 14, "color": "#0F1419"}, "x": 0.5},
         polar=dict(
             bgcolor="#FFFFFF",
-            radialaxis=dict(visible=True, range=[0, 100], tickfont={"size": 10}, gridcolor="#E2E8F0"),
-            angularaxis=dict(tickfont={"size": 12, "color": "#1E293B"}, gridcolor="#E2E8F0"),
+            radialaxis=dict(visible=True, range=[0, 100], tickfont={"size": 10}, gridcolor="#EAEDED"),
+            angularaxis=dict(tickfont={"size": 11.5, "color": "#354150"}, gridcolor="#EAEDED"),
         ),
         showlegend=True,
-        legend=dict(orientation="h", yanchor="bottom", y=-0.18, xanchor="center", x=0.5),
-        height=290,
-        margin=dict(l=35, r=35, t=42, b=38),
-        paper_bgcolor="rgba(0,0,0,0)",
-        font={"family": "Microsoft YaHei, PingFang SC, sans-serif"},
+        legend=dict(orientation="h", yanchor="bottom", y=-0.2, xanchor="center", x=0.5),
+        height=275,
+        margin=dict(l=30, r=30, t=38, b=36),
+        paper_bgcolor="#FFFFFF",
+        font={"family": "-apple-system, Microsoft YaHei, sans-serif"},
     )
     return fig
 
 
 def build_screening_scatter(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
-    """岗位海选四象限气泡图：X=技能匹配度，Y=求职意向契合度。"""
-    color_map = {
-        "gold": "#059669",
-        "good": "#2563EB",
-        "watch": "#D97706",
-        "reject": "#DC2626",
-    }
-    label_map = {
-        "gold": "🔥 黄金必投",
-        "good": "✅ 冲刺可投",
-        "watch": "⚠️ 谨慎观望",
-        "reject": "🛑 建议淘汰",
-    }
+    color_map = {"gold": "#037F0C", "good": "#0972D3", "watch": "#B8860B", "reject": "#D91515"}
+    label_map = {"gold": "黄金必投", "good": "冲刺可投", "watch": "谨慎观望", "reject": "建议淘汰"}
     fig = go.Figure()
     for code in ("gold", "good", "watch", "reject"):
         subset = [j for j in ranked_jobs if j["tier_code"] == code]
@@ -363,9 +481,9 @@ def build_screening_scatter(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
                 text=[j["company"][:6] for j in subset],
                 textposition="top center",
                 marker=dict(
-                    size=[max(14, j["final_score"] * 0.34) for j in subset],
+                    size=[max(14, j["final_score"] * 0.32) for j in subset],
                     color=color_map[code],
-                    opacity=0.85,
+                    opacity=0.88,
                     line=dict(width=1.5, color="#FFFFFF"),
                 ),
                 hovertemplate=(
@@ -374,266 +492,251 @@ def build_screening_scatter(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
                     "技能匹配：%{x} 分 | 意向契合：%{y} 分<br>"
                     "综合推荐分：<b>%{customdata[4]} 分</b><extra></extra>"
                 ),
-                customdata=[
-                    [j["company"], j["title"], j["city"], j["salary"], j["final_score"]]
-                    for j in subset
-                ],
+                customdata=[[j["company"], j["title"], j["city"], j["salary"], j["final_score"]] for j in subset],
             )
         )
-    fig.add_vline(x=60, line_dash="dot", line_color="#CBD5E1")
-    fig.add_hline(y=65, line_dash="dot", line_color="#CBD5E1")
+    fig.add_vline(x=60, line_dash="dot", line_color="#D5DBDB")
+    fig.add_hline(y=65, line_dash="dot", line_color="#D5DBDB")
     fig.update_layout(
-        title={"text": "岗位决策四象限分布（右上角为黄金必投区）", "font": {"size": 14.5, "color": "#0F172A"}, "x": 0.5},
-        xaxis=dict(title="简历技能匹配度", range=[15, 105], gridcolor="#F1F5F9"),
-        yaxis=dict(title="个人意向契合度（城市/薪资/方向）", range=[15, 105], gridcolor="#F1F5F9"),
+        title={"text": "岗位决策四象限（右上角为黄金必投区）", "font": {"size": 14, "color": "#0F1419"}, "x": 0.5},
+        xaxis=dict(title="技能匹配度", range=[15, 105], gridcolor="#F2F3F3"),
+        yaxis=dict(title="意向契合度", range=[15, 105], gridcolor="#F2F3F3"),
         legend=dict(orientation="h", yanchor="bottom", y=-0.24, xanchor="center", x=0.5),
-        height=340,
-        margin=dict(l=45, r=20, t=42, b=55),
-        paper_bgcolor="rgba(0,0,0,0)",
+        height=320,
+        margin=dict(l=40, r=20, t=38, b=50),
+        paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
-        font={"family": "Microsoft YaHei, PingFang SC, sans-serif"},
+        font={"family": "-apple-system, Microsoft YaHei, sans-serif"},
     )
     return fig
 
 
 def build_screening_bar(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
-    """岗位综合推荐分横向柱状图。"""
     top = list(reversed(ranked_jobs[:10]))
-    color_map = {"gold": "#059669", "good": "#2563EB", "watch": "#D97706", "reject": "#DC2626"}
+    color_map = {"gold": "#037F0C", "good": "#0972D3", "watch": "#B8860B", "reject": "#D91515"}
     fig = go.Figure(
         go.Bar(
             x=[j["final_score"] for j in top],
             y=[f"{j['company'][:6]}·{j['title'][:10]}" for j in top],
             orientation="h",
-            marker_color=[color_map.get(j["tier_code"], "#2563EB") for j in top],
+            marker_color=[color_map.get(j["tier_code"], "#0972D3") for j in top],
             text=[f"{j['final_score']}分" for j in top],
             textposition="outside",
         )
     )
     fig.update_layout(
-        title={"text": "候选岗位综合推荐分排行（Top 10）", "font": {"size": 14.5, "color": "#0F172A"}, "x": 0.5},
-        xaxis=dict(title="综合推荐分", range=[0, 108], gridcolor="#F1F5F9"),
+        title={"text": "综合推荐分排行（Top 10）", "font": {"size": 14, "color": "#0F1419"}, "x": 0.5},
+        xaxis=dict(title="综合推荐分", range=[0, 108], gridcolor="#F2F3F3"),
         yaxis=dict(tickfont={"size": 11.5}),
-        height=340,
-        margin=dict(l=10, r=35, t=42, b=40),
-        paper_bgcolor="rgba(0,0,0,0)",
+        height=320,
+        margin=dict(l=10, r=35, t=38, b=36),
+        paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
-        font={"family": "Microsoft YaHei, PingFang SC, sans-serif"},
+        font={"family": "-apple-system, Microsoft YaHei, sans-serif"},
     )
     return fig
 
 
 def render_speech_button(text: str, key_suffix: str) -> None:
-    """多模态语音播报组件（浏览器原生 Web Speech API 中文朗读，无需额外依赖）。"""
-    clean = (
-        text.replace("#", "")
-        .replace("*", "")
-        .replace("`", "")
-        .replace("\n", "。")
-        .strip()[:400]
-    )
+    clean = text.replace("#", "").replace("*", "").replace("`", "").replace("\n", "。").strip()[:400]
     js_text = json.dumps(clean, ensure_ascii=False)
     components.html(
         f"""
-        <div style="display:flex;align-items:center;gap:8px;font-family:'Microsoft YaHei',sans-serif;">
-          <button id="play_{key_suffix}" onclick="
+        <div style="display:flex;align-items:center;gap:8px;font-family:-apple-system,'Microsoft YaHei',sans-serif;">
+          <button onclick="
             window.speechSynthesis.cancel();
             const u = new SpeechSynthesisUtterance({js_text});
             u.lang = 'zh-CN';
             u.rate = 1.05;
             window.speechSynthesis.speak(u);
-          " style="background:#EFF6FF;color:#1D4ED8;border:1px solid #BFDBFE;border-radius:8px;padding:5px 12px;font-size:12.5px;cursor:pointer;font-weight:600;">
-            🔊 语音播报面试官问题
+          " style="background:#FFFFFF;color:#0972D3;border:1.5px solid #0972D3;border-radius:18px;padding:4px 14px;font-size:12.5px;cursor:pointer;font-weight:600;">
+            🔊 语音播报问题
           </button>
-          <button onclick="window.speechSynthesis.cancel();" style="background:#F8FAFC;color:#64748B;border:1px solid #CBD5E1;border-radius:8px;padding:5px 10px;font-size:12px;cursor:pointer;">
-            ⏹ 停止播报
+          <button onclick="window.speechSynthesis.cancel();" style="background:#FAFAFA;color:#5F6B7A;border:1px solid #D5DBDB;border-radius:18px;padding:4px 12px;font-size:12px;cursor:pointer;">
+            ⏹ 停止
           </button>
         </div>
         """,
-        height=42,
+        height=40,
     )
 
 
-def render_sidebar(kb: LocalKnowledgeBase) -> tuple[JobPilotWorkflow, bool]:
-    with st.sidebar:
-        st.markdown("### ⚙️ 系统控制台")
-
-        env_key = os.getenv("OPENAI_API_KEY", "").strip()
-        mode = st.radio(
-            "推理引擎模式",
-            ["🚀 真实大模型模式（DeepSeek）", "🛡️ 离线演示模式（防断网备用）"],
-            index=0 if env_key else 1,
-        )
-        demo_mode = mode.startswith("🛡️")
-
-        api_key = env_key
-        base_url = os.getenv("OPENAI_BASE_URL", "https://api.deepseek.com/v1")
-        model = os.getenv("OPENAI_MODEL", "deepseek-chat")
-        vision_model = os.getenv("VISION_MODEL", "")
-        tavily_key = os.getenv("TAVILY_API_KEY", "")
-
-        if not demo_mode:
-            with st.expander("🔑 模型接口配置（已自动加载 DeepSeek）", expanded=False):
-                provider = st.selectbox("厂商预设", list(PRESETS.keys()))
-                p_url, p_model, p_vision = PRESETS[provider]
-                base_url = st.text_input("Base URL", value=p_url or base_url)
-                api_key = st.text_input("API Key", value=api_key, type="password")
-                model = st.text_input("主对话模型", value=p_model or model)
-                vision_model = st.text_input("视觉模型（可选）", value=p_vision or vision_model)
-                tavily_key = st.text_input("Tavily 搜索 Key（可选）", value=tavily_key, type="password")
-
-            if api_key:
-                st.success(f"引擎在线：`{model}`")
-            else:
-                st.warning("未检测到 API Key，将自动回退至离线演示模式。")
-        else:
-            st.info("当前为离线演示模式，完整流程可零网络运行。")
-
-        st.divider()
-
-        # ---------- 本地 RAG 知识库管理 ----------
-        st.markdown("### 📚 本地 RAG 向量知识库")
-        docs = kb.list_documents()
-        st.caption(f"已索引 **{len(docs)} 份专业文档** · 共 **{len(kb.chunks)} 个向量切片**")
-        with st.expander("查看文档清单 / 上传新知识", expanded=False):
-            for d in docs:
-                st.markdown(f"- `{d['file']}` ({d['category']} · {d['chunks']}片)")
-            new_kb = st.file_uploader("动态扩充知识库 (.md / .txt)", type=["md", "txt"], key="kb_uploader")
-            if new_kb is not None:
-                content = new_kb.getvalue().decode("utf-8", errors="ignore")
-                total_chunks = kb.add_document(new_kb.name, content)
-                st.success(f"已入库并重建向量索引（当前共 {total_chunks} 个切片）！")
-
-        st.divider()
-
-        # ---------- 实时工作流追踪 ----------
-        st.markdown("### 🧭 工作流执行追踪")
-        traces: List[TraceStep] = st.session_state.get("traces", [])
-        if not traces:
-            st.caption("运行右侧任意功能后，此处将实时展示触发的工作流节点与技术标签。")
-        else:
-            for idx, step in enumerate(traces, start=1):
-                cls = "blocked" if step.status == "blocked" else ("warn" if step.status == "warning" else "")
-                icon = "🛑" if step.status == "blocked" else ("⚠️" if step.status == "warning" else "✅")
-                st.markdown(
-                    f"""<div class="trace-card {cls}">
-                        <b>{idx}. {icon} {step.node}</b><br/>
-                        <span style="color:#1D4ED8;font-weight:600;">[{step.tech_tag}]</span><br/>
-                        <span style="color:#475569;">{step.detail}</span>
-                    </div>""",
-                    unsafe_allow_html=True,
-                )
-
-        # ---------- MCP JSON-RPC 协议日志 ----------
-        mcp_logs = st.session_state.get("mcp_logs", [])
-        if mcp_logs:
-            with st.expander(f"🔌 MCP JSON-RPC 2.0 审计日志 ({len(mcp_logs)})", expanded=False):
-                for entry in reversed(mcp_logs):
-                    st.caption(f"工具：`{entry['tool']}` · 耗时 `{entry['latency_ms']} ms`")
-                    st.json({"request": entry["request"], "response": entry["response"]})
-
+def build_workflow(kb: LocalKnowledgeBase) -> tuple[JobPilotWorkflow, bool]:
     cfg = LLMConfig(
-        api_key=api_key,
-        base_url=base_url,
-        model=model,
-        vision_model=vision_model,
-        demo_mode=demo_mode,
+        api_key=st.session_state["api_key"],
+        base_url=st.session_state["base_url"],
+        model=st.session_state["model"],
+        vision_model=st.session_state["vision_model"],
+        demo_mode=st.session_state["demo_mode"],
     )
     llm_client = LLMClient(cfg)
-    wf = JobPilotWorkflow(llm=llm_client, kb=kb, tavily_key=tavily_key)
-    return wf, llm_client.is_live
+    return JobPilotWorkflow(llm=llm_client, kb=kb, tavily_key=st.session_state["tavily_key"]), llm_client.is_live
 
 
-def main() -> None:
-    init_session_state()
-    kb = get_knowledge_base()
-    workflow, is_live = render_sidebar(kb)
+def render_sidebar(kb: LocalKnowledgeBase, is_live: bool) -> str:
+    with st.sidebar:
+        st.markdown('<div class="nav-brand">🎯 JobPilot AI</div>', unsafe_allow_html=True)
+        st.markdown('<div class="nav-sub">智能靶向求职工作台 · V2.5</div>', unsafe_allow_html=True)
 
-    # ---------- 顶部商务横幅 ----------
-    engine_badge = (
-        f"🟢 真实引擎在线 · {workflow.llm.config.model}" if is_live else "🟡 离线演示引擎就绪"
+        selected = st.radio(
+            "导航",
+            NAV_ITEMS,
+            index=NAV_ITEMS.index(st.session_state["nav_page"]),
+            label_visibility="collapsed",
+        )
+        if selected != st.session_state["nav_page"]:
+            st.session_state["nav_page"] = selected
+            st.rerun()
+
+        st.divider()
+
+        # 简洁运行模式切换（不喧宾夺主）
+        use_live = st.toggle(
+            "DeepSeek 真实引擎",
+            value=not st.session_state["demo_mode"],
+            help="关闭后立即切换为离线演示模式，防答辩断网",
+        )
+        st.session_state["demo_mode"] = not use_live
+
+        if is_live:
+            st.markdown(f'<div style="font-size:12.5px;color:#037F0C;font-weight:600;">● Running · {st.session_state["model"]}</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div style="font-size:12.5px;color:#8D6605;font-weight:600;">● 离线演示模式就绪</div>', unsafe_allow_html=True)
+
+        st.caption(f"知识库：{len(kb.chunks)} 向量切片 · MCP：5 工具")
+        if st.session_state.get("traces"):
+            st.caption(f"最近工作流：{len(st.session_state['traces'])} 个节点已执行")
+
+    return selected
+
+
+def render_context_summary_card(kb: LocalKnowledgeBase, is_live: bool) -> None:
+    """仿 AWS Lightsail 实例概览卡：清爽三列展示当前简历、锁定岗位与系统状态。"""
+    resume_raw = st.session_state["resume_text"].strip()
+    if "[非简历图片" in resume_raw:
+        resume_status = '<span style="color:#D91515;font-weight:600;">⚠ 异常图像（待拦截测试）</span>'
+    elif len(resume_raw) < 40:
+        resume_status = '<span class="status-amber">待补充简历</span>'
+    else:
+        first_line = resume_raw.splitlines()[0][:22]
+        resume_status = f'{first_line} <span class="status-green">✓</span>'
+
+    engine_html = (
+        f'<span class="status-green">● Running ({st.session_state["model"]})</span>'
+        if is_live
+        else '<span class="status-amber">● Demo Mode</span>'
     )
     st.markdown(
         f"""
-        <div class="hero-banner">
-          <div class="hero-title">🎯 JobPilot AI · 智能靶向求职陪跑平台</div>
-          <div class="hero-subtitle">
-            围绕「个人简历 + 求职意向 + 岗位池」，构建 批量岗位海选 → 诊断评分 → STAR 重构导出 → 实时企业背调 → 多轮语音模拟面试 → 7天冲刺 全链路闭环
-          </div>
-          <div class="hero-pills">
-            <span class="hero-pill">{engine_badge}</span>
-            <span class="hero-pill">📚 本地 RAG 知识库：{len(kb.chunks)} 切片</span>
-            <span class="hero-pill">🔌 MCP 协议服务：5 工具在线</span>
-            <span class="hero-pill">🛡️ 多模态解析 + 异常拦截守卫</span>
-            <span class="hero-pill">🤖 5 大子智能体协同编排</span>
+        <div class="aws-card">
+          <div class="aws-card-grid">
+            <div>
+              <div class="aws-kv-label">当前简历档案</div>
+              <div class="aws-kv-val">{resume_status}</div>
+            </div>
+            <div>
+              <div class="aws-kv-label">当前目标岗位</div>
+              <div class="aws-kv-val">{st.session_state['target_role']}</div>
+            </div>
+            <div>
+              <div class="aws-kv-label">引擎与工具状态</div>
+              <div class="aws-kv-val">{engine_html} · RAG {len(kb.chunks)}片 · MCP 5工具</div>
+            </div>
           </div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
-    # ---------- 智能意图路由快捷指令栏 ----------
+
+def render_page_header(title: str, desc: str) -> None:
+    st.markdown(
+        f"""
+        <div class="page-header">
+          <div>
+            <div class="page-title">{title}</div>
+            <div class="page-desc">{desc}</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+# ==================== 页面 1：概览与简历配置 ====================
+def page_overview(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: bool) -> None:
+    render_page_header(
+        "概览与简历配置",
+        "在此上传简历与目标岗位 JD，或输入一句话通过意图识别自动跳转对应智能体工作区。",
+    )
+    render_context_summary_card(kb, is_live)
+
+    # 柔和的 AWS 风格意图分流卡片
     with st.container(border=True):
-        ic1, ic2 = st.columns([4.5, 1.2])
-        user_cmd = ic1.text_input(
-            "🧭 自然语言意图识别入口（可输入任意求职诉求，体验自动分流路由）",
-            placeholder="例如：“帮我诊断这份简历并导出 PDF” / “帮我背调一下字节跳动避避雷” / “我想练一轮严厉面试” / “给我制定 7 天冲刺计划”",
+        c1, c2 = st.columns([4.4, 1.3])
+        cmd = c1.text_input(
+            "自然语言意图识别",
+            placeholder="输入你的求职诉求，例如：“帮我从 10 个岗位里挑出最值得投的” / “帮我改简历导出 PDF” / “背调字节跳动”",
             label_visibility="collapsed",
         )
-        if ic2.button("✨ 意图识别分流", use_container_width=True):
-            intent_res = workflow.classify_intent(user_cmd)
-            st.session_state["intent_hint"] = intent_res
+        if c2.button("意图识别跳转", type="primary", use_container_width=True):
+            res = workflow.classify_intent(cmd)
+            st.session_state["intent_hint"] = res
             record_telemetry(
                 [
                     TraceStep(
                         node="自然语言意图识别节点",
                         tech_tag="意图识别 + 条件路由",
                         status="success",
-                        detail=f"识别结果：{intent_res.get('label')}（置信度 {int(float(intent_res.get('confidence', 0.92))*100)}%）",
+                        detail=f"识别结果：{res.get('label')}（置信度 {int(float(res.get('confidence', 0.92))*100)}%）",
                     )
                 ]
             )
+            target_nav = INTENT_TO_NAV.get(res.get("intent", ""), "概览与简历配置")
+            if res.get("company_name"):
+                st.session_state["company_input_val"] = res["company_name"]
+            st.session_state["nav_page"] = target_nav
             st.rerun()
 
-        if st.session_state.get("intent_hint"):
-            ih = st.session_state["intent_hint"]
-            st.info(
-                f"🧭 **意图识别结果**：系统已将您的诉求路由至 **【{ih.get('label')}】**（置信度 `{int(float(ih.get('confidence', 0.92))*100)}%`），请直接切换下方对应工作区执行！"
-            )
+    st.write("")
 
-    # ---------- 第一步：多模态资料输入区 ----------
-    with st.container(border=True):
-        h_left, h_right = st.columns([2, 3])
-        h_left.markdown("#### 📥 第一步：导入简历与目标岗位 JD")
+    # 场景快捷切换按钮行（AWS 胶囊按钮风格）
+    st.markdown('<div class="sec-title">快速载入场景或异常测试</div>', unsafe_allow_html=True)
+    b1, b2, b3, b4 = st.columns([1.3, 1.3, 1.3, 1.1])
+    if b1.button("AI / Python 校招示例", use_container_width=True):
+        sc = SCENARIOS["AI / Python 开发岗（校招）"]
+        st.session_state["resume_text"] = sc["resume"]
+        st.session_state["jd_text"] = sc["jd"]
+        st.session_state["target_role"] = sc["role"]
+        st.session_state["resume_preview_png"] = None
+        st.session_state["parse_method"] = "示例场景：AI / Python 校招"
+        st.rerun()
+    if b2.button("产品经理校招示例", use_container_width=True):
+        sc = SCENARIOS["互联网产品经理岗（校招）"]
+        st.session_state["resume_text"] = sc["resume"]
+        st.session_state["jd_text"] = sc["jd"]
+        st.session_state["target_role"] = sc["role"]
+        st.session_state["resume_preview_png"] = None
+        st.session_state["parse_method"] = "示例场景：互联网产品经理"
+        st.rerun()
+    if b3.button("模拟异常：非简历图片", use_container_width=True):
+        st.session_state["resume_text"] = "[非简历图片：视觉通道检测白底文档占比仅 8%，判定为风景图像]"
+        st.session_state["resume_preview_png"] = None
+        st.session_state["parse_method"] = "多模态异常鉴伪测试"
+        st.rerun()
+    if b4.button("去海选岗位 →", type="primary", use_container_width=True):
+        st.session_state["nav_page"] = "批量岗位海选"
+        st.rerun()
 
-        # 一键场景切换 & 异常测试快捷按钮
-        btn_c1, btn_c2, btn_c3 = h_right.columns(3)
-        if btn_c1.button("💻 AI/Python 校招示例", use_container_width=True):
-            sc = SCENARIOS["AI / Python 开发岗（校招）"]
-            st.session_state["resume_text"] = sc["resume"]
-            st.session_state["jd_text"] = sc["jd"]
-            st.session_state["target_role"] = sc["role"]
-            st.session_state["resume_preview_png"] = None
-            st.session_state["parse_method"] = "示例场景：AI / Python 校招"
-            st.rerun()
-        if btn_c2.button("📱 产品经理示例（可复用）", use_container_width=True):
-            sc = SCENARIOS["互联网产品经理岗（校招）"]
-            st.session_state["resume_text"] = sc["resume"]
-            st.session_state["jd_text"] = sc["jd"]
-            st.session_state["target_role"] = sc["role"]
-            st.session_state["resume_preview_png"] = None
-            st.session_state["parse_method"] = "示例场景：互联网产品经理"
-            st.rerun()
-        if btn_c3.button("🛑 模拟异常：非简历拦截", use_container_width=True):
-            st.session_state["resume_text"] = "[非简历图片：视觉通道检测白底文档占比仅 8%，判定为风景图像]"
-            st.session_state["resume_preview_png"] = None
-            st.session_state["parse_method"] = "多模态异常鉴伪测试"
-            st.rerun()
+    st.write("")
 
-        col_l, col_r = st.columns(2, gap="large")
-        with col_l:
+    # 干净的两栏资料表单
+    col_l, col_r = st.columns(2, gap="large")
+    with col_l:
+        with st.container(border=True):
+            st.markdown("##### 个人简历（支持多模态解析）")
             uploaded = st.file_uploader(
-                "上传个人简历（支持 PDF / PNG / JPG / TXT · PyMuPDF 与多模态解析）",
+                "上传 PDF / PNG / JPG / TXT 简历",
                 type=["pdf", "png", "jpg", "jpeg", "webp", "txt", "md"],
             )
             if uploaded is not None:
@@ -646,492 +749,474 @@ def main() -> None:
                 else:
                     st.session_state["resume_text"] = extracted
                     st.session_state["parse_method"] = method
-                    st.success(f"解析成功：{method}")
+                    st.success(f"解析完成：{method}")
 
             if st.session_state.get("resume_preview_png"):
-                with st.expander("🖼️ 查看多模态文件视觉渲染预览", expanded=False):
-                    st.image(st.session_state["resume_preview_png"], caption=st.session_state["parse_method"], width=340)
+                with st.expander("查看多模态文件渲染预览", expanded=False):
+                    st.image(st.session_state["resume_preview_png"], caption=st.session_state["parse_method"], width=300)
 
             st.session_state["resume_text"] = st.text_area(
-                f"简历文本内容（当前来源：{st.session_state['parse_method']}）",
+                f"简历正文（来源：{st.session_state['parse_method']}）",
                 value=st.session_state["resume_text"],
-                height=195,
+                height=240,
             )
 
-        with col_r:
+    with col_r:
+        with st.container(border=True):
+            st.markdown("##### 目标岗位 JD")
             st.session_state["target_role"] = st.text_input(
                 "目标岗位名称", value=st.session_state["target_role"]
             )
             st.session_state["jd_text"] = st.text_area(
-                "目标岗位 JD（职位职责与任职要求）",
+                "岗位职责与任职要求",
                 value=st.session_state["jd_text"],
-                height=210,
+                height=262,
             )
+
+
+# ==================== 页面 2：批量岗位海选 ====================
+def page_batch_screening(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: bool) -> None:
+    render_page_header(
+        "批量岗位海选筛选（1 对多）",
+        "将个人简历与求职意向批量匹配多个候选岗位，自动排雷分级，一键锁定黄金目标岗位。",
+    )
+    render_context_summary_card(kb, is_live)
+
+    with st.container(border=True):
+        st.markdown("##### 1. 个人求职意向与排雷红线")
+        p1, p2, p3 = st.columns([1.4, 1.0, 1.6])
+        pref_cities = p1.multiselect(
+            "期望工作城市",
+            ["不限", "北京", "上海", "深圳", "杭州", "广州", "成都", "南京", "远程"],
+            default=["北京", "上海", "杭州", "深圳"],
+        )
+        min_salary_k = p2.slider("最低期望月薪 (K)", 0, 40, 16, 1)
+        dir_keywords = p3.text_input("偏好方向关键词", value="AI, Agent, Python, RAG, 后端")
+        exclude_flags = st.multiselect(
+            "排雷红线（命中自动扣分预警）",
+            ["外包", "驻场", "大小周", "单休", "销售", "培训", "无底薪"],
+            default=["外包", "大小周", "单休", "培训", "销售"],
+        )
 
     st.write("")
 
-    # ---------- 五大智能体工作区 ----------
-    tab_screen, tab1, tab2, tab3, tab4 = st.tabs(
-        [
-            "🔎 批量岗位海选筛选（1对多）",
-            "🎯 简历诊断与 PDF 重构",
-            "🔍 目标企业实时背调",
-            "🎙️ 靶向多轮模拟面试",
-            "🗓️ 7 天求职冲刺规划",
-        ]
-    )
-
-    # ==================== TAB 0: 批量岗位海选筛选 ====================
-    with tab_screen:
-        st.markdown(
-            "全链路执行：**导入多个岗位 + 设置个人求职意向 → MCP 循环批处理算分与排雷 → 子智能体 E（海选决策顾问）→ 一键锁定目标岗位全站联动**"
+    with st.container(border=True):
+        st.markdown("##### 2. 导入候选岗位池")
+        i1, i2 = st.columns([2.4, 1.2])
+        jobs_file = i1.file_uploader(
+            "上传 CSV 岗位表或分段 TXT",
+            type=["csv", "txt", "md"],
+            key="batch_jobs_uploader",
         )
-        with st.container(border=True):
-            st.markdown("##### 1️⃣ 设置个人求职意向与排雷红线")
-            p1, p2, p3 = st.columns([1.4, 1.1, 1.5])
-            pref_cities = p1.multiselect(
-                "期望工作城市",
-                ["不限", "北京", "上海", "深圳", "杭州", "广州", "成都", "南京", "远程"],
-                default=["北京", "上海", "杭州", "深圳"],
-            )
-            min_salary_k = p2.slider("最低期望月薪 (K)", min_value=0, max_value=40, value=16, step=1)
-            dir_keywords = p3.text_input(
-                "偏好方向关键词（逗号分隔）",
-                value="AI, Agent, Python, RAG, 后端",
-            )
-            exclude_flags = st.multiselect(
-                "排雷红线（岗位中命中以下词汇将自动扣分并标红预警）",
-                ["外包", "驻场", "大小周", "单休", "销售", "培训", "无底薪"],
-                default=["外包", "大小周", "单休", "培训", "销售"],
-            )
+        if jobs_file is not None:
+            parsed_jobs, j_err = parse_jobs_upload(jobs_file.name, jobs_file.getvalue())
+            if j_err:
+                st.error(j_err)
+            else:
+                st.session_state["batch_jobs"] = parsed_jobs
+                st.success(f"已从 `{jobs_file.name}` 导入 {len(parsed_jobs)} 个岗位。")
 
-        with st.container(border=True):
-            st.markdown("##### 2️⃣ 批量导入候选岗位池（支持 CSV / TXT 上传、粘贴或一键加载示例）")
-            imp1, imp2 = st.columns([2.2, 1.3])
-            jobs_file = imp1.file_uploader(
-                "上传岗位表（CSV 含：公司名称,岗位名称,工作城市,薪资范围,岗位JD；或分段 TXT）",
-                type=["csv", "txt", "md"],
-                key="batch_jobs_uploader",
-            )
-            if jobs_file is not None:
-                parsed_jobs, j_err = parse_jobs_upload(jobs_file.name, jobs_file.getvalue())
+        i2.write("")
+        i2.write("")
+        if i2.button("一键加载 10 个示例岗位", use_container_width=True):
+            sample_csv = BASE_DIR / "samples" / "示例岗位池_10个校招岗位.csv"
+            parsed_jobs, j_err = parse_jobs_upload(sample_csv.name, sample_csv.read_bytes())
+            if not j_err:
+                st.session_state["batch_jobs"] = parsed_jobs
+                st.success(f"已载入 {len(parsed_jobs)} 个校招测试岗位池。")
+
+        with st.expander("或手动粘贴多段岗位文本（用 --- 分隔）", expanded=False):
+            raw_paste = st.text_area("粘贴岗位信息（首行：公司 | 岗位 | 城市 | 薪资）", height=120)
+            if st.button("解析粘贴文本"):
+                parsed_jobs, j_err = parse_jobs_text(raw_paste)
                 if j_err:
                     st.error(j_err)
                 else:
                     st.session_state["batch_jobs"] = parsed_jobs
-                    st.success(f"成功从 `{jobs_file.name}` 解析 {len(parsed_jobs)} 个候选岗位！")
+                    st.success(f"已解析 {len(parsed_jobs)} 个岗位。")
 
-            imp2.write("")
-            imp2.write("")
-            if imp2.button("📦 一键加载 10 个模拟校招岗位池", use_container_width=True):
-                sample_csv = BASE_DIR / "samples" / "示例岗位池_10个校招岗位.csv"
-                parsed_jobs, j_err = parse_jobs_upload(sample_csv.name, sample_csv.read_bytes())
-                if not j_err:
-                    st.session_state["batch_jobs"] = parsed_jobs
-                    st.success(f"已加载 {len(parsed_jobs)} 个覆盖大厂/创业/外包/坑岗的测试岗位池！")
+        loaded_jobs = st.session_state.get("batch_jobs", [])
+        if loaded_jobs:
+            st.caption(f"当前已就绪：**{len(loaded_jobs)} 个候选岗位**")
 
-            with st.expander("或者直接粘贴多段岗位文本（每条岗位用 --- 分隔）", expanded=False):
-                raw_paste = st.text_area(
-                    "粘贴多条岗位文本（首行格式：公司 | 岗位 | 城市 | 薪资）",
-                    height=130,
-                    placeholder="字节跳动 | AI应用开发 | 北京 | 22-30K\n负责Python、RAG与Agent开发...\n---\n某外包公司 | 驻场开发 | 上海 | 10-14K\n大小周驻场维护脚本...",
-                )
-                if st.button("📥 解析粘贴的岗位文本"):
-                    parsed_jobs, j_err = parse_jobs_text(raw_paste)
-                    if j_err:
-                        st.error(j_err)
-                    else:
-                        st.session_state["batch_jobs"] = parsed_jobs
-                        st.success(f"已解析 {len(parsed_jobs)} 个岗位！")
-
-            loaded_jobs = st.session_state.get("batch_jobs", [])
-            if loaded_jobs:
-                st.caption(f"📋 当前岗位池已就绪：共 **{len(loaded_jobs)} 个岗位**（下方可直接启动 1 对多智能筛选）")
-                with st.expander("预览已导入的岗位池清单", expanded=False):
-                    st.dataframe(
-                        pd.DataFrame(
-                            [
-                                {
-                                    "编号": j["id"],
-                                    "公司": j["company"],
-                                    "岗位名称": j["title"],
-                                    "城市": j["city"],
-                                    "薪资": j["salary"],
-                                }
-                                for j in loaded_jobs
-                            ]
-                        ),
-                        use_container_width=True,
-                        hide_index=True,
-                    )
-
-        if st.button("🚀 启动 1 对多批量岗位智能海选筛选", type="primary"):
-            if not st.session_state.get("batch_jobs"):
-                st.warning("请先上传岗位表，或点击上方「📦 一键加载 10 个模拟校招岗位池」。")
-            else:
-                val = workflow.validate_inputs(
-                    st.session_state["resume_text"], st.session_state["jd_text"], require_jd=False
-                )
-                if not val.valid:
-                    record_telemetry(val.traces)
-                    st.session_state["batch_screen_result"] = None
-                    st.error(f"🛑 **触发异常处理分支 [{val.error_type}]**：{val.message}")
-                else:
-                    prefs = {
-                        "cities": pref_cities,
-                        "min_salary_k": min_salary_k,
-                        "direction_keywords": dir_keywords,
-                        "exclude_flags": exclude_flags,
-                    }
-                    with st.status("正在循环遍历岗位池执行多维匹配与排雷...", expanded=True) as status:
-                        st.write(f"① 通过简历校验，启动 MCP 循环批处理引擎遍历 {len(st.session_state['batch_jobs'])} 个岗位...")
-                        st.write("② 逐一计算技能匹配度、城市/薪资意向契合度与避雷红线扣分...")
-                        st.write("③ 子智能体 E（海选决策顾问）正在结合 DeepSeek 生成投递优先级建议...")
-                        s_res = workflow.run_batch_job_screening(
-                            st.session_state["resume_text"],
-                            st.session_state["batch_jobs"],
-                            prefs,
-                        )
-                        status.update(label="✅ 批量岗位海选筛选与智能分级完成！", state="complete")
-                    record_telemetry(val.traces + s_res["traces"], s_res["mcp_logs"])
-                    st.session_state["batch_screen_result"] = s_res
-                    st.rerun()
-
-        s_res = st.session_state.get("batch_screen_result")
-        if s_res:
-            st.divider()
-            sm = s_res["summary"]
-            ranked = s_res["ranked_jobs"]
-
-            k1, k2, k3, k4 = st.columns(4)
-            k1.metric("🔥 黄金必投", f"{sm['gold']} 个")
-            k2.metric("✅ 冲刺可投", f"{sm['good']} 个")
-            k3.metric("⚠️ 谨慎观望", f"{sm['watch']} 个")
-            k4.metric("🛑 建议淘汰/避雷", f"{sm['reject']} 个")
-
-            st.info(f"🧠 **海选决策顾问总评**：{s_res['executive_summary']}")
-
-            g1, g2 = st.columns(2)
-            with g1:
-                st.plotly_chart(build_screening_scatter(ranked), use_container_width=True)
-            with g2:
-                st.plotly_chart(build_screening_bar(ranked), use_container_width=True)
-
-            st.markdown("#### 📊 批量岗位筛选分级明细榜")
-            df_rank = pd.DataFrame(
-                [
-                    {
-                        "优先级分级": j["tier"],
-                        "综合分": j["final_score"],
-                        "公司": j["company"],
-                        "岗位名称": j["title"],
-                        "城市": j["city"],
-                        "薪资": j["salary"],
-                        "技能分": j["skill_score"],
-                        "意向分": j["intent_score"],
-                        "排雷预警": "、".join(j["risk_hits"]) if j["risk_hits"] else "无",
-                        "AI 推荐 / 劝退理由": j.get("ai_reason", ""),
-                    }
-                    for j in ranked
-                ]
-            )
-            st.dataframe(df_rank, use_container_width=True, hide_index=True)
-
-            # 全站无缝联动：选中任意岗位一键同步到后续模块
-            with st.container(border=True):
-                st.markdown("##### 🎯 全站联动：锁定心仪岗位，无缝进入简历改写 / 企业背调 / 模拟面试")
-                options = [
-                    f"{j['tier']} | {j['final_score']}分 | {j['company']} - {j['title']} ({j['city']} · {j['salary']})"
-                    for j in ranked
-                ]
-                lk1, lk2, lk3 = st.columns([3, 1.5, 1.2])
-                chosen_label = lk1.selectbox("选择要进一步攻坚的目标岗位", options, label_visibility="collapsed")
-                chosen_idx = options.index(chosen_label)
-                chosen_job = ranked[chosen_idx]
-
-                if lk2.button("🎯 一键设为当前目标岗位", type="primary", use_container_width=True):
-                    st.session_state["target_role"] = f"{chosen_job['company']} · {chosen_job['title']}"
-                    st.session_state["jd_text"] = (
-                        f"公司名称：{chosen_job['company']}\n"
-                        f"岗位名称：{chosen_job['title']}\n"
-                        f"工作城市：{chosen_job['city']} | 薪资范围：{chosen_job['salary']}\n"
-                        f"岗位职责与要求：\n{chosen_job['jd']}"
-                    )
-                    st.session_state["company_input_val"] = chosen_job["company"]
-                    st.success(
-                        f"已锁定「{chosen_job['company']} · {chosen_job['title']}」！现在切换到右侧「🎯 简历诊断」「🔍 企业背调」「🎙️ 模拟面试」即可直接针对该岗位展开！"
-                    )
-
-                lk3.download_button(
-                    "⬇️ 导出筛选榜 CSV",
-                    data=df_rank.to_csv(index=False).encode("utf-8-sig"),
-                    file_name="JobPilot_批量岗位筛选结果.csv",
-                    mime="text/csv",
-                    use_container_width=True,
-                )
-
-    # ==================== TAB 1 ====================
-    with tab1:
-        st.markdown(
-            "全链路执行：**异常守卫校验 → MCP 代码量化算分 → MCP 向量 RAG → 子智能体 A（STAR 重构）→ MCP 原生中文 PDF 导出**"
-        )
-        run_col1, run_col2 = st.columns([2, 3])
-        if run_col1.button("🚀 启动靶向诊断与简历重构", type="primary", use_container_width=True):
+    st.write("")
+    if st.button("开始批量岗位智能海选", type="primary"):
+        if not st.session_state.get("batch_jobs"):
+            st.warning("请先上传岗位文件，或点击上方「一键加载 10 个示例岗位」。")
+        else:
             val = workflow.validate_inputs(
-                st.session_state["resume_text"], st.session_state["jd_text"], require_jd=True
+                st.session_state["resume_text"], st.session_state["jd_text"], require_jd=False
             )
             if not val.valid:
                 record_telemetry(val.traces)
-                st.session_state["diagnosis_result"] = None
-                st.error(f"🛑 **触发异常处理分支 [{val.error_type}]**：{val.message}")
+                st.session_state["batch_screen_result"] = None
+                st.error(f"触发异常拦截分支 [{val.error_type}]：{val.message}")
             else:
-                with st.status("工作流引擎正在协同执行...", expanded=True) as status:
-                    st.write("① 通过输入守卫校验，正在通过 MCP 协议调用 Python 量化算分模块...")
-                    st.write("② 正在检索本地向量 RAG 知识库（STAR 规范 & ATS 初筛法则）...")
-                    st.write("③ 子智能体 A（简历重构官）正在基于 DeepSeek 深度改写并生成正式 A4 PDF...")
-                    res = workflow.run_resume_diagnosis(
-                        st.session_state["resume_text"],
-                        st.session_state["jd_text"],
-                        st.session_state["target_role"],
+                prefs = {
+                    "cities": pref_cities,
+                    "min_salary_k": min_salary_k,
+                    "direction_keywords": dir_keywords,
+                    "exclude_flags": exclude_flags,
+                }
+                with st.status("MCP 循环批处理引擎正在筛选岗位...", expanded=True) as status:
+                    st.write(f"正在循环遍历 {len(st.session_state['batch_jobs'])} 个岗位执行多维算分与排雷...")
+                    s_res = workflow.run_batch_job_screening(
+                        st.session_state["resume_text"], st.session_state["batch_jobs"], prefs
                     )
-                    status.update(label="✅ 靶向诊断、STAR 重构与 PDF 生成全部完成！", state="complete")
-                record_telemetry(val.traces + res["traces"], res["mcp_logs"])
-                st.session_state["diagnosis_result"] = res
+                    status.update(label="批量岗位海选筛选已完成", state="complete")
+                record_telemetry(val.traces + s_res["traces"], s_res["mcp_logs"])
+                st.session_state["batch_screen_result"] = s_res
                 st.rerun()
 
-        res = st.session_state.get("diagnosis_result")
-        if res:
-            metrics = res["metrics"]
-            diag = res["diagnosis"]
+    s_res = st.session_state.get("batch_screen_result")
+    if s_res:
+        st.divider()
+        sm = s_res["summary"]
+        ranked = s_res["ranked_jobs"]
 
-            st.divider()
-            # 仪表盘 + 双层雷达图
-            chart_l, chart_r = st.columns([1, 1.25])
-            with chart_l:
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric("黄金必投", f"{sm['gold']} 个")
+        k2.metric("冲刺可投", f"{sm['good']} 个")
+        k3.metric("谨慎观望", f"{sm['watch']} 个")
+        k4.metric("建议淘汰 / 避雷", f"{sm['reject']} 个")
+
+        st.markdown(
+            f'<div class="aws-notice"><b>海选决策顾问总评</b><br/>{s_res["executive_summary"]}</div>',
+            unsafe_allow_html=True,
+        )
+
+        g1, g2 = st.columns(2, gap="medium")
+        with g1:
+            with st.container(border=True):
+                st.plotly_chart(build_screening_scatter(ranked), use_container_width=True)
+        with g2:
+            with st.container(border=True):
+                st.plotly_chart(build_screening_bar(ranked), use_container_width=True)
+
+        st.markdown('<div class="sec-title">分级推荐明细表</div>', unsafe_allow_html=True)
+        df_rank = pd.DataFrame(
+            [
+                {
+                    "分级": j["tier"],
+                    "综合分": j["final_score"],
+                    "公司": j["company"],
+                    "岗位名称": j["title"],
+                    "城市": j["city"],
+                    "薪资": j["salary"],
+                    "技能分": j["skill_score"],
+                    "意向分": j["intent_score"],
+                    "排雷预警": "、".join(j["risk_hits"]) if j["risk_hits"] else "无",
+                    "AI 推荐 / 劝退理由": j.get("ai_reason", ""),
+                }
+                for j in ranked
+            ]
+        )
+        st.dataframe(df_rank, use_container_width=True, hide_index=True)
+
+        st.write("")
+        with st.container(border=True):
+            st.markdown("##### 全站联动：锁定目标岗位")
+            options = [
+                f"{j['tier']} | {j['final_score']}分 | {j['company']} - {j['title']} ({j['city']} · {j['salary']})"
+                for j in ranked
+            ]
+            lk1, lk2, lk3 = st.columns([3.0, 1.4, 1.1])
+            chosen_label = lk1.selectbox("选择目标岗位", options, label_visibility="collapsed")
+            chosen_job = ranked[options.index(chosen_label)]
+
+            if lk2.button("设为目标并去改简历", type="primary", use_container_width=True):
+                st.session_state["target_role"] = f"{chosen_job['company']} · {chosen_job['title']}"
+                st.session_state["jd_text"] = (
+                    f"公司名称：{chosen_job['company']}\n岗位名称：{chosen_job['title']}\n"
+                    f"工作城市：{chosen_job['city']} | 薪资范围：{chosen_job['salary']}\n"
+                    f"岗位职责与要求：\n{chosen_job['jd']}"
+                )
+                st.session_state["company_input_val"] = chosen_job["company"]
+                st.session_state["nav_page"] = "简历诊断与重构"
+                st.rerun()
+
+            lk3.download_button(
+                "导出 CSV",
+                data=df_rank.to_csv(index=False).encode("utf-8-sig"),
+                file_name="JobPilot_岗位海选结果.csv",
+                mime="text/csv",
+                use_container_width=True,
+            )
+
+
+# ==================== 页面 3：简历诊断与重构 ====================
+def page_resume_diagnosis(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: bool) -> None:
+    render_page_header(
+        "简历诊断与 STAR 重构",
+        "基于 Python 量化算分、本地向量 RAG 与子智能体 A，输出对比雷达图、STAR 改写与正式 A4 中文 PDF。",
+    )
+    render_context_summary_card(kb, is_live)
+
+    c_btn1, c_btn2, _ = st.columns([1.4, 1.2, 2.4])
+    if c_btn1.button("启动靶向诊断与重构", type="primary", use_container_width=True):
+        val = workflow.validate_inputs(
+            st.session_state["resume_text"], st.session_state["jd_text"], require_jd=True
+        )
+        if not val.valid:
+            record_telemetry(val.traces)
+            st.session_state["diagnosis_result"] = None
+            st.error(f"触发异常拦截分支 [{val.error_type}]：{val.message}")
+        else:
+            with st.status("正在执行靶向诊断、RAG 检索与 PDF 渲染...", expanded=True) as status:
+                res = workflow.run_resume_diagnosis(
+                    st.session_state["resume_text"],
+                    st.session_state["jd_text"],
+                    st.session_state["target_role"],
+                )
+                status.update(label="诊断重构与中文 PDF 生成完成", state="complete")
+            record_telemetry(val.traces + res["traces"], res["mcp_logs"])
+            st.session_state["diagnosis_result"] = res
+            st.rerun()
+
+    if c_btn2.button("修改简历 / JD", use_container_width=True):
+        st.session_state["nav_page"] = "概览与简历配置"
+        st.rerun()
+
+    res = st.session_state.get("diagnosis_result")
+    if res:
+        metrics = res["metrics"]
+        diag = res["diagnosis"]
+
+        st.write("")
+        ats_verdict = diag.get("ats_verdict") or f"当前匹配度 {metrics['overall_score']} 分"
+        st.markdown(
+            f'<div class="aws-notice"><b>ATS 初筛评估：{ats_verdict}</b><br/>{diag.get("summary", "")}</div>',
+            unsafe_allow_html=True,
+        )
+
+        ch1, ch2 = st.columns([1, 1.25], gap="medium")
+        with ch1:
+            with st.container(border=True):
                 st.plotly_chart(
                     build_gauge_chart(metrics["overall_score"], metrics["projected_score"]),
                     use_container_width=True,
                 )
-            with chart_r:
+        with ch2:
+            with st.container(border=True):
                 st.plotly_chart(
                     build_radar_chart(
                         metrics["dimensions"],
                         metrics["projected_dimensions"],
-                        title="五维竞争力对比（当前简历 vs STAR 优化后预期）",
+                        title="五维竞争力对比（现状 vs STAR 优化预期）",
                     ),
                     use_container_width=True,
                 )
 
-            # ATS 结论 + 关键词矩阵
-            ats_verdict = diag.get("ats_verdict") or f"综合匹配度 {metrics['overall_score']} 分"
-            hit_html = "".join(f'<span class="kw-hit">✓ {k}</span>' for k in metrics["matched_keywords"]) or "<span style='color:#64748B'>暂无</span>"
-            miss_html = "".join(f'<span class="kw-miss">✕ {k}</span>' for k in metrics["missing_keywords"]) or "<span style='color:#059669'>全部覆盖</span>"
-
+        hit_html = "".join(f'<span class="kw-hit">✓ {k}</span>' for k in metrics["matched_keywords"]) or "<span style='color:#687078'>无</span>"
+        miss_html = "".join(f'<span class="kw-miss">✕ {k}</span>' for k in metrics["missing_keywords"]) or "<span style='color:#037F0C'>全部覆盖</span>"
+        with st.container(border=True):
             st.markdown(
                 f"""
-                <div class="info-card">
-                  <div class="ats-badge">📌 ATS 机器初筛评估：{ats_verdict}</div>
-                  <p style="font-size:14.5px;color:#1E293B;margin:4px 0 12px 0;">{diag.get('summary', '')}</p>
-                  <div style="font-size:13px;font-weight:700;color:#065F46;">已命中岗位核心关键词</div>
-                  <div class="kw-wrap">{hit_html}</div>
-                  <div style="font-size:13px;font-weight:700;color:#991B1B;">缺失高优关键词（建议重点补充）</div>
-                  <div class="kw-wrap">{miss_html}</div>
-                </div>
+                <div style="font-size:13px;font-weight:700;color:#0F1419;">已命中岗位关键词</div>
+                <div class="kw-wrap">{hit_html}</div>
+                <div style="font-size:13px;font-weight:700;color:#0F1419;">缺失高优关键词</div>
+                <div class="kw-wrap">{miss_html}</div>
                 """,
                 unsafe_allow_html=True,
             )
 
-            # 亮点与短板
-            sw1, sw2 = st.columns(2)
-            with sw1:
-                with st.container(border=True):
-                    st.markdown("##### ✅ 简历核心亮点")
-                    for item in diag.get("strengths", []):
-                        st.markdown(f"- {item}")
-            with sw2:
-                with st.container(border=True):
-                    st.markdown("##### ⚠️ 关键短板与扣分项")
-                    for item in diag.get("weaknesses", []):
-                        st.markdown(f"- {item}")
+        st.write("")
+        sw1, sw2 = st.columns(2, gap="medium")
+        with sw1:
+            with st.container(border=True):
+                st.markdown("##### 简历核心亮点")
+                for item in diag.get("strengths", []):
+                    st.markdown(f"- {item}")
+        with sw2:
+            with st.container(border=True):
+                st.markdown("##### 关键短板与改进点")
+                for item in diag.get("weaknesses", []):
+                    st.markdown(f"- {item}")
 
-            # STAR 改写对比表
-            comparisons = diag.get("comparisons", [])
-            if comparisons:
-                st.markdown("#### ✨ STAR 法则逐段重构前后对比")
-                st.table(
-                    [
-                        {
-                            "修改前（原始表述）": c.get("before", ""),
-                            "修改后（靶向 STAR 重构）": c.get("after", ""),
-                            "优化依据": c.get("reason", ""),
-                        }
-                        for c in comparisons
-                    ]
-                )
-
-            # RAG 引用溯源
-            with st.expander("📚 查看本次 RAG 知识库向量召回证据（余弦相似度溯源）", expanded=False):
-                for hit in res["rag_hits"]:
-                    st.markdown(
-                        f"**`{hit.chunk.chunk_id}` · `{hit.chunk.source}` · {hit.chunk.title}**（余弦相似度：`{hit.score}`）"
-                    )
-                    st.caption(hit.chunk.content[:380] + ("..." if len(hit.chunk.content) > 380 else ""))
-
-            # 自定义 MCP 导出插件：真 PDF + HTML + MD
-            st.markdown("#### 📄 一键交付：下载靶向优化版简历（MCP 自定义插件生成）")
-            cand_name = diag.get("candidate_name", "求职者")
-            d1, d2, d3 = st.columns(3)
-            d1.download_button(
-                "⬇️ 下载正式 A4 中文 PDF 简历（推荐）",
-                data=res["pdf_bytes"],
-                file_name=f"{cand_name}_{st.session_state['target_role']}_优化版.pdf",
-                mime="application/pdf",
-                type="primary",
-                use_container_width=True,
+        comparisons = diag.get("comparisons", [])
+        if comparisons:
+            st.markdown('<div class="sec-title">STAR 法则修改前后对比</div>', unsafe_allow_html=True)
+            st.table(
+                [
+                    {
+                        "修改前": c.get("before", ""),
+                        "修改后（STAR 靶向重构）": c.get("after", ""),
+                        "优化依据": c.get("reason", ""),
+                    }
+                    for c in comparisons
+                ]
             )
-            d2.download_button(
-                "⬇️ 下载高颜值商务 HTML 简历",
-                data=res["html_resume"].encode("utf-8"),
-                file_name=f"{cand_name}_{st.session_state['target_role']}_优化版.html",
-                mime="text/html",
-                use_container_width=True,
-            )
-            d3.download_button(
-                "⬇️ 下载 Markdown 简历源码",
-                data=(diag.get("rewritten_resume_md") or "").encode("utf-8"),
-                file_name=f"{cand_name}_{st.session_state['target_role']}_优化版.md",
-                mime="text/markdown",
-                use_container_width=True,
-            )
-            with st.expander("展开在线预览优化后的简历全文", expanded=False):
-                st.markdown(diag.get("rewritten_resume_md", ""))
 
-    # ==================== TAB 2 ====================
-    with tab2:
-        st.markdown(
-            "全链路执行：**MCP 实时联网搜索插件（带超时异常降级）+ 劳动法避坑 RAG → 子智能体 B（企业背调分析师）**"
+        with st.expander("查看本次 RAG 知识库向量召回证据", expanded=False):
+            for hit in res["rag_hits"]:
+                st.markdown(f"**`{hit.chunk.chunk_id}` · `{hit.chunk.source}` · {hit.chunk.title}**（余弦相似度：`{hit.score}`）")
+                st.caption(hit.chunk.content[:360] + ("..." if len(hit.chunk.content) > 360 else ""))
+
+        st.markdown('<div class="sec-title">一键导出优化版简历（MCP 自定义插件）</div>', unsafe_allow_html=True)
+        cand_name = diag.get("candidate_name", "求职者")
+        d1, d2, d3 = st.columns(3)
+        d1.download_button(
+            "下载正式 A4 中文 PDF",
+            data=res["pdf_bytes"],
+            file_name=f"{cand_name}_{st.session_state['target_role']}_优化版.pdf",
+            mime="application/pdf",
+            type="primary",
+            use_container_width=True,
         )
-        q_cols = st.columns([1, 1, 1, 1, 4])
-        default_comp = st.session_state.get("company_input_val", "字节跳动")
+        d2.download_button(
+            "下载商务 HTML 版",
+            data=res["html_resume"].encode("utf-8"),
+            file_name=f"{cand_name}_{st.session_state['target_role']}_优化版.html",
+            mime="text/html",
+            use_container_width=True,
+        )
+        d3.download_button(
+            "下载 Markdown 源码",
+            data=(diag.get("rewritten_resume_md") or "").encode("utf-8"),
+            file_name=f"{cand_name}_{st.session_state['target_role']}_优化版.md",
+            mime="text/markdown",
+            use_container_width=True,
+        )
+        with st.expander("展开预览优化后完整简历", expanded=False):
+            st.markdown(diag.get("rewritten_resume_md", ""))
+
+
+# ==================== 页面 4：企业实时背调 ====================
+def page_company_research(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: bool) -> None:
+    render_page_header(
+        "目标企业实时背调",
+        "通过 MCP 外部实时联网插件抓取企业动态，结合劳动法与谈薪知识库生成避雷决策报告。",
+    )
+    render_context_summary_card(kb, is_live)
+
+    with st.container(border=True):
+        q_cols = st.columns([1, 1, 1, 1, 3])
         for idx, cname in enumerate(["字节跳动", "腾讯", "阿里巴巴", "华为"]):
             if q_cols[idx].button(cname, use_container_width=True):
                 st.session_state["company_input_val"] = cname
                 st.rerun()
 
-        c1, c2 = st.columns([3.5, 1.3])
+        c1, c2 = st.columns([3.6, 1.3])
         company_name = c1.text_input(
-            "输入目标企业名称",
-            value=st.session_state.get("company_input_val", default_comp),
-            placeholder="例如：字节跳动 / 美团 / 蚂蚁集团 / 任意目标公司...",
+            "目标企业名称",
+            value=st.session_state.get("company_input_val", "字节跳动"),
+            placeholder="输入目标公司全称或简称...",
         )
-        if c2.button("🔍 启动实时联网背调", type="primary", use_container_width=True):
+        c2.write("")
+        c2.write("")
+        if c2.button("启动实时背调", type="primary", use_container_width=True):
             if len(company_name.strip()) < 2:
-                st.error("🛑 触发异常拦截：请输入至少 2 个字的有效企业名称。")
+                st.error("触发异常拦截：请输入至少 2 个字的有效企业名称。")
             else:
-                with st.status(f"正在对「{company_name.strip()}」执行实时联网背调...", expanded=True) as status:
-                    st.write("① 通过 MCP 调用外部联网搜索插件抓取最新公开动态与招聘评价...")
-                    st.write("② 检索本地知识库《劳动法与避雷指南》《谈薪策略》...")
-                    st.write("③ 子智能体 B 正在综合研判并生成结构化入职决策报告...")
+                st.session_state["company_input_val"] = company_name.strip()
+                with st.status(f"正在检索「{company_name.strip()}」最新公开情报...", expanded=True) as status:
                     comp_res = workflow.run_company_research(
                         company_name.strip(), st.session_state["target_role"]
                     )
-                    status.update(label="✅ 企业背调与避雷报告生成完成！", state="complete")
+                    status.update(label="企业背调报告生成完成", state="complete")
                 record_telemetry(comp_res["traces"], comp_res["mcp_logs"])
                 st.session_state["company_result"] = comp_res
                 st.rerun()
 
-        comp_res = st.session_state.get("company_result")
-        if comp_res:
-            sr = comp_res["search_result"]
-            if sr["ok"]:
-                st.success(f"🌐 实时联网插件命中：{sr['source']}（抓取 {len(sr['snippets'])} 条公开网页情报）")
-                with st.expander("🔗 查看实时抓取到的原始网页情报来源", expanded=False):
-                    for s in sr["snippets"]:
-                        link = f"（[查看来源]({s['url']})）" if s.get("url") else ""
-                        st.markdown(f"- **{s['title']}** {link}  \n  {s['content']}")
-            else:
-                st.warning(f"🛡️ 联网插件已触发异常降级分支：{sr['reason']}")
+    comp_res = st.session_state.get("company_result")
+    if comp_res:
+        st.write("")
+        sr = comp_res["search_result"]
+        if sr["ok"]:
+            st.success(f"联网插件命中：{sr['source']}（获取 {len(sr['snippets'])} 条公开网页来源）")
+            with st.expander("查看抓取到的实时网页来源", expanded=False):
+                for s in sr["snippets"]:
+                    link = f"（[查看原文]({s['url']})）" if s.get("url") else ""
+                    st.markdown(f"- **{s['title']}** {link}  \n  {s['content']}")
+        else:
+            st.warning(f"联网插件已自动走异常降级分支：{sr['reason']}")
 
-            with st.container(border=True):
-                st.markdown(comp_res["report_md"])
+        with st.container(border=True):
+            st.markdown(comp_res["report_md"])
 
-            with st.expander("📚 查看本次引用的 RAG 避坑与谈薪知识库片段"):
-                for hit in comp_res["rag_hits"]:
-                    st.markdown(f"**`{hit.chunk.chunk_id}` · `{hit.chunk.source}` · {hit.chunk.title}**（相似度 `{hit.score}`）")
-                    st.caption(hit.chunk.content[:340])
+        with st.expander("查看本次引用的 RAG 避坑知识库片段", expanded=False):
+            for hit in comp_res["rag_hits"]:
+                st.markdown(f"**`{hit.chunk.chunk_id}` · `{hit.chunk.source}` · {hit.chunk.title}**（相似度 `{hit.score}`）")
+                st.caption(hit.chunk.content[:340])
 
-    # ==================== TAB 3 ====================
-    with tab3:
-        st.markdown(
-            "全链路执行：**循环状态机 + RAG 岗位高频真题 + 多模态语音播报 → 子智能体 C（严厉面试官）→ 终局五维雷达复盘**"
+
+# ==================== 页面 5：模拟面试间 ====================
+def page_mock_interview(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: bool) -> None:
+    render_page_header(
+        "靶向多轮模拟面试间",
+        "由子智能体 C（严厉面试官）紧扣简历漏洞与 RAG 高频真题循环追问，支持语音播报与终局雷达复盘。",
+    )
+    render_context_summary_card(kb, is_live)
+
+    with st.container(border=True):
+        c1, c2, c3, c4 = st.columns([2.2, 1.3, 1.2, 0.9])
+        max_rounds = c1.slider("面试轮次（循环节点）", 2, 5, 3)
+        st.session_state["tts_enabled"] = c2.toggle("语音播报题目", value=st.session_state["tts_enabled"])
+        start_btn = c3.button("开始模拟面试", type="primary", use_container_width=True)
+        reset_btn = c4.button("重置", use_container_width=True)
+
+    if reset_btn:
+        st.session_state["interview_active"] = False
+        st.session_state["interview_finished"] = False
+        st.session_state["interview_round"] = 0
+        st.session_state["interview_messages"] = []
+        st.session_state["interview_scores"] = None
+        st.rerun()
+
+    if start_btn:
+        val = workflow.validate_inputs(
+            st.session_state["resume_text"], st.session_state["jd_text"], require_jd=True
         )
-        ctrl1, ctrl2, ctrl3, ctrl4 = st.columns([2, 1.3, 1.2, 1])
-        max_rounds = ctrl1.slider("模拟面试轮次（循环节点）", min_value=2, max_value=5, value=3)
-        st.session_state["tts_enabled"] = ctrl2.toggle("🔊 开启面试官语音播报", value=st.session_state["tts_enabled"])
-        start_btn = ctrl3.button("🎙️ 开始模拟面试", type="primary", use_container_width=True)
-        reset_btn = ctrl4.button("🔄 重置", use_container_width=True)
-
-        if reset_btn:
-            st.session_state["interview_active"] = False
-            st.session_state["interview_finished"] = False
-            st.session_state["interview_round"] = 0
-            st.session_state["interview_messages"] = []
-            st.session_state["interview_scores"] = None
+        if not val.valid:
+            record_telemetry(val.traces)
+            st.error(f"触发异常拦截分支 [{val.error_type}]：{val.message}")
+        else:
+            with st.spinner("面试官正在审阅简历并抽取高频考点..."):
+                reply, finished, scores, rag_hits, traces, mcp_logs = workflow.run_interview_turn(
+                    resume_text=st.session_state["resume_text"],
+                    jd_text=st.session_state["jd_text"],
+                    target_role=st.session_state["target_role"],
+                    history=[],
+                    user_answer="",
+                    current_round=1,
+                    max_rounds=max_rounds,
+                )
+            st.session_state["interview_active"] = True
+            st.session_state["interview_finished"] = finished
+            st.session_state["interview_max_rounds"] = max_rounds
+            st.session_state["interview_round"] = 1
+            st.session_state["interview_messages"] = [{"role": "assistant", "content": reply}]
+            st.session_state["interview_scores"] = scores
+            st.session_state["interview_rag_hits"] = rag_hits
+            record_telemetry(val.traces + traces, mcp_logs)
             st.rerun()
 
-        if start_btn:
-            val = workflow.validate_inputs(
-                st.session_state["resume_text"], st.session_state["jd_text"], require_jd=True
-            )
-            if not val.valid:
-                record_telemetry(val.traces)
-                st.error(f"🛑 **触发异常处理分支 [{val.error_type}]**：{val.message}")
-            else:
-                with st.spinner("严厉面试官正在审阅简历并从 RAG 题库抽题..."):
-                    reply, finished, scores, rag_hits, traces, mcp_logs = workflow.run_interview_turn(
-                        resume_text=st.session_state["resume_text"],
-                        jd_text=st.session_state["jd_text"],
-                        target_role=st.session_state["target_role"],
-                        history=[],
-                        user_answer="",
-                        current_round=1,
-                        max_rounds=max_rounds,
-                    )
-                st.session_state["interview_active"] = True
-                st.session_state["interview_finished"] = finished
-                st.session_state["interview_max_rounds"] = max_rounds
-                st.session_state["interview_round"] = 1
-                st.session_state["interview_messages"] = [{"role": "assistant", "content": reply}]
-                st.session_state["interview_scores"] = scores
-                st.session_state["interview_rag_hits"] = rag_hits
-                record_telemetry(val.traces + traces, mcp_logs)
-                st.rerun()
+    if st.session_state["interview_active"]:
+        cur_r = st.session_state["interview_round"]
+        max_r = st.session_state["interview_max_rounds"]
+        st.progress(
+            min(1.0, cur_r / max_r),
+            text=(
+                "面试已结束 · 综合复盘报告已生成"
+                if st.session_state["interview_finished"]
+                else f"当前进度：第 {cur_r} / {max_r} 轮追问"
+            ),
+        )
 
-        if st.session_state["interview_active"]:
-            cur_r = st.session_state["interview_round"]
-            max_r = st.session_state["interview_max_rounds"]
-            st.progress(
-                min(1.0, cur_r / max_r),
-                text=(
-                    "🏁 模拟面试已圆满结束 · 已生成五维复盘评分报告"
-                    if st.session_state["interview_finished"]
-                    else f"🔥 面试进行中：第 {cur_r} / {max_r} 轮深度追问"
-                ),
-            )
+        for idx, msg in enumerate(st.session_state["interview_messages"]):
+            avatar = "🧑‍💼" if msg["role"] == "assistant" else "🎓"
+            with st.chat_message(msg["role"], avatar=avatar):
+                st.markdown(msg["content"])
+                if (
+                    msg["role"] == "assistant"
+                    and st.session_state["tts_enabled"]
+                    and idx == len(st.session_state["interview_messages"]) - 1
+                    and not st.session_state["interview_finished"]
+                ):
+                    render_speech_button(msg["content"], key_suffix=f"m_{idx}")
 
-            for idx, msg in enumerate(st.session_state["interview_messages"]):
-                avatar = "🧑‍💼" if msg["role"] == "assistant" else "🎓"
-                with st.chat_message(msg["role"], avatar=avatar):
-                    st.markdown(msg["content"])
-                    if (
-                        msg["role"] == "assistant"
-                        and st.session_state["tts_enabled"]
-                        and idx == len(st.session_state["interview_messages"]) - 1
-                        and not st.session_state["interview_finished"]
-                    ):
-                        render_speech_button(msg["content"], key_suffix=f"m_{idx}")
-
-            if st.session_state["interview_finished"] and st.session_state.get("interview_scores"):
+        if st.session_state["interview_finished"] and st.session_state.get("interview_scores"):
+            with st.container(border=True):
                 st.plotly_chart(
                     build_radar_chart(
                         st.session_state["interview_scores"],
@@ -1141,78 +1226,171 @@ def main() -> None:
                     use_container_width=True,
                 )
 
-            if not st.session_state["interview_finished"]:
-                ans = st.chat_input("输入你的面试作答，按回车提交给严厉面试官点评并进入下一轮...")
-                if ans:
-                    history_before = list(st.session_state["interview_messages"])
-                    st.session_state["interview_messages"].append({"role": "user", "content": ans})
-                    next_round = cur_r + 1
-                    st.session_state["interview_round"] = next_round
-
-                    with st.spinner("面试官正在犀利点评并准备下一题..."):
-                        reply, finished, scores, rag_hits, traces, mcp_logs = workflow.run_interview_turn(
-                            resume_text=st.session_state["resume_text"],
-                            jd_text=st.session_state["jd_text"],
-                            target_role=st.session_state["target_role"],
-                            history=history_before,
-                            user_answer=ans,
-                            current_round=next_round,
-                            max_rounds=max_r,
-                        )
-                    st.session_state["interview_messages"].append({"role": "assistant", "content": reply})
-                    st.session_state["interview_finished"] = finished
-                    st.session_state["interview_scores"] = scores
-                    st.session_state["interview_rag_hits"] = rag_hits
-                    record_telemetry(traces, mcp_logs)
-                    st.rerun()
-
-            if st.session_state.get("interview_rag_hits"):
-                with st.expander("📚 查看面试官召回的 RAG 岗位真题依据"):
-                    for hit in st.session_state["interview_rag_hits"]:
-                        st.markdown(f"**`{hit.chunk.chunk_id}` · `{hit.chunk.source}` · {hit.chunk.title}**（相似度 `{hit.score}`）")
-                        st.caption(hit.chunk.content[:320])
-
-    # ==================== TAB 4 ====================
-    with tab4:
-        st.markdown(
-            "全链路执行：**跨智能体上下文协同（承接简历诊断识别出的短板）→ 子智能体 D（7 天求职冲刺规划师）**"
-        )
-        diag_res = st.session_state.get("diagnosis_result")
-        missing_kws = diag_res["metrics"]["missing_keywords"] if diag_res else []
-        if missing_kws:
-            st.caption(f"🔗 已自动承接上游「简历诊断官」识别出的待补齐短板：`{'`、`'.join(missing_kws[:6])}`")
-        else:
-            st.caption("💡 提示：建议先运行「分支 1 简历诊断」，规划师将自动承接你的个人缺失技能清单。")
-
-        if st.button("🗓️ 生成我的 7 天靶向求职冲刺计划", type="primary"):
-            val = workflow.validate_inputs(
-                st.session_state["resume_text"], st.session_state["jd_text"], require_jd=True
-            )
-            if not val.valid:
-                record_telemetry(val.traces)
-                st.error(f"🛑 **触发异常处理分支 [{val.error_type}]**：{val.message}")
-            else:
-                with st.spinner("子智能体 D 正在整合你的能力短板并编排 7 天冲刺日程..."):
-                    rm_res = workflow.run_career_roadmap(
-                        st.session_state["resume_text"],
-                        st.session_state["jd_text"],
-                        st.session_state["target_role"],
-                        missing_kws,
+        if not st.session_state["interview_finished"]:
+            ans = st.chat_input("输入你的回答，按回车提交给面试官点评并进入下一轮...")
+            if ans:
+                history_before = list(st.session_state["interview_messages"])
+                st.session_state["interview_messages"].append({"role": "user", "content": ans})
+                next_round = cur_r + 1
+                st.session_state["interview_round"] = next_round
+                with st.spinner("面试官正在点评并生成下一题..."):
+                    reply, finished, scores, rag_hits, traces, mcp_logs = workflow.run_interview_turn(
+                        resume_text=st.session_state["resume_text"],
+                        jd_text=st.session_state["jd_text"],
+                        target_role=st.session_state["target_role"],
+                        history=history_before,
+                        user_answer=ans,
+                        current_round=next_round,
+                        max_rounds=max_r,
                     )
-                record_telemetry(val.traces + rm_res["traces"], rm_res["mcp_logs"])
-                st.session_state["roadmap_result"] = rm_res
+                st.session_state["interview_messages"].append({"role": "assistant", "content": reply})
+                st.session_state["interview_finished"] = finished
+                st.session_state["interview_scores"] = scores
+                st.session_state["interview_rag_hits"] = rag_hits
+                record_telemetry(traces, mcp_logs)
                 st.rerun()
 
-        rm_res = st.session_state.get("roadmap_result")
-        if rm_res:
-            with st.container(border=True):
-                st.markdown(rm_res["plan_md"])
-            st.download_button(
-                "⬇️ 下载 7 天冲刺行动计划 (.md)",
-                data=rm_res["plan_md"].encode("utf-8"),
-                file_name=f"{st.session_state['target_role']}_7天冲刺计划.md",
-                mime="text/markdown",
-            )
+        if st.session_state.get("interview_rag_hits"):
+            with st.expander("查看面试官召回的 RAG 岗位真题依据", expanded=False):
+                for hit in st.session_state["interview_rag_hits"]:
+                    st.markdown(f"**`{hit.chunk.chunk_id}` · `{hit.chunk.source}` · {hit.chunk.title}**（相似度 `{hit.score}`）")
+                    st.caption(hit.chunk.content[:300])
+
+
+# ==================== 页面 6：7 天冲刺计划 ====================
+def page_roadmap(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: bool) -> None:
+    render_page_header(
+        "7 天靶向求职冲刺计划",
+        "跨智能体上下文协同：自动承接简历诊断识别出的短板，制定 Day 1 ~ Day 7 可落地行动表。",
+    )
+    render_context_summary_card(kb, is_live)
+
+    diag_res = st.session_state.get("diagnosis_result")
+    missing_kws = diag_res["metrics"]["missing_keywords"] if diag_res else []
+    if missing_kws:
+        st.markdown(
+            f'<div class="aws-notice"><b>已自动承接上游缺失短板</b>：{"、".join(missing_kws[:6])}</div>',
+            unsafe_allow_html=True,
+        )
+
+    if st.button("生成 7 天冲刺行动表", type="primary"):
+        val = workflow.validate_inputs(
+            st.session_state["resume_text"], st.session_state["jd_text"], require_jd=True
+        )
+        if not val.valid:
+            record_telemetry(val.traces)
+            st.error(f"触发异常拦截分支 [{val.error_type}]：{val.message}")
+        else:
+            with st.spinner("子智能体 D 正在编排 7 天冲刺日程..."):
+                rm_res = workflow.run_career_roadmap(
+                    st.session_state["resume_text"],
+                    st.session_state["jd_text"],
+                    st.session_state["target_role"],
+                    missing_kws,
+                )
+            record_telemetry(val.traces + rm_res["traces"], rm_res["mcp_logs"])
+            st.session_state["roadmap_result"] = rm_res
+            st.rerun()
+
+    rm_res = st.session_state.get("roadmap_result")
+    if rm_res:
+        st.write("")
+        with st.container(border=True):
+            st.markdown(rm_res["plan_md"])
+        st.download_button(
+            "下载 7 天冲刺计划 (.md)",
+            data=rm_res["plan_md"].encode("utf-8"),
+            file_name=f"{st.session_state['target_role']}_7天冲刺计划.md",
+            mime="text/markdown",
+        )
+
+
+# ==================== 页面 7：系统监控、知识库与 MCP 日志 ====================
+def page_system_console(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: bool) -> None:
+    render_page_header(
+        "系统监控、知识库与 MCP 审计",
+        "集中管理大模型引擎配置、本地 RAG 向量知识库、实时工作流节点追踪与 JSON-RPC 2.0 MCP 协议日志。",
+    )
+
+    t_trace, t_kb, t_api = st.tabs(["工作流追踪与 MCP 审计", "本地 RAG 知识库管理", "大模型接口配置"])
+
+    with t_trace:
+        c1, c2 = st.columns(2, gap="large")
+        with c1:
+            st.markdown("##### 最近一次工作流节点追踪")
+            traces: List[TraceStep] = st.session_state.get("traces", [])
+            if not traces:
+                st.caption("尚未运行过工作流，请先在任意功能页执行一次任务。")
+            else:
+                for idx, step in enumerate(traces, start=1):
+                    cls = "blocked" if step.status == "blocked" else ("warn" if step.status == "warning" else "")
+                    icon = "🛑" if step.status == "blocked" else ("⚠️" if step.status == "warning" else "✅")
+                    st.markdown(
+                        f"""<div class="trace-row {cls}">
+                            <b>{idx}. {icon} {step.node}</b> &nbsp;
+                            <span style="color:#0972D3;font-size:12px;">[{step.tech_tag}]</span><br/>
+                            <span style="color:#5F6B7A;">{step.detail}</span>
+                        </div>""",
+                        unsafe_allow_html=True,
+                    )
+        with c2:
+            st.markdown("##### MCP JSON-RPC 2.0 协议审计日志")
+            mcp_logs = st.session_state.get("mcp_logs", [])
+            if not mcp_logs:
+                st.caption("暂无 MCP 工具调用记录。")
+            else:
+                for entry in reversed(mcp_logs):
+                    with st.expander(f"tools/call · {entry['tool']} ({entry['latency_ms']} ms)", expanded=False):
+                        st.json({"request": entry["request"], "response": entry["response"]})
+
+            with st.expander("查看 MCP Server 已注册工具清单 (tools/list)", expanded=False):
+                st.json(workflow.mcp.list_tools())
+
+    with t_kb:
+        docs = kb.list_documents()
+        st.caption(f"当前已索引 **{len(docs)} 份文档**，共 **{len(kb.chunks)} 个向量切片**（scikit-learn TF-IDF 余弦相似度）")
+        st.dataframe(
+            pd.DataFrame([{"文件名": d["file"], "分类": d["category"], "向量切片数": d["chunks"]} for d in docs]),
+            use_container_width=True,
+            hide_index=True,
+        )
+        new_kb = st.file_uploader("上传新的行业知识文档 (.md / .txt) 并实时重建索引", type=["md", "txt"])
+        if new_kb is not None:
+            total = kb.add_document(new_kb.name, new_kb.getvalue().decode("utf-8", errors="ignore"))
+            st.success(f"文档 `{new_kb.name}` 已入库，当前共 {total} 个向量切片！")
+
+    with t_api:
+        with st.container(border=True):
+            provider = st.selectbox("快捷厂商预设", list(PRESETS.keys()))
+            p_url, p_model, p_vision = PRESETS[provider]
+            st.session_state["base_url"] = st.text_input("Base URL", value=p_url or st.session_state["base_url"])
+            st.session_state["api_key"] = st.text_input("API Key", value=st.session_state["api_key"], type="password")
+            st.session_state["model"] = st.text_input("对话模型", value=p_model or st.session_state["model"])
+            st.session_state["vision_model"] = st.text_input("多模态视觉模型（可选）", value=p_vision or st.session_state["vision_model"])
+            st.session_state["tavily_key"] = st.text_input("Tavily 联网 Key（可选）", value=st.session_state["tavily_key"], type="password")
+            st.caption("修改后立即生效（仅保存在当前会话，不会泄露到代码仓库）。")
+
+
+def main() -> None:
+    init_session_state()
+    kb = get_knowledge_base()
+    workflow, is_live = build_workflow(kb)
+    page = render_sidebar(kb, is_live)
+
+    if page == "概览与简历配置":
+        page_overview(workflow, kb, is_live)
+    elif page == "批量岗位海选":
+        page_batch_screening(workflow, kb, is_live)
+    elif page == "简历诊断与重构":
+        page_resume_diagnosis(workflow, kb, is_live)
+    elif page == "企业实时背调":
+        page_company_research(workflow, kb, is_live)
+    elif page == "模拟面试间":
+        page_mock_interview(workflow, kb, is_live)
+    elif page == "7 天冲刺计划":
+        page_roadmap(workflow, kb, is_live)
+    elif page == "系统监控与 MCP":
+        page_system_console(workflow, kb, is_live)
 
 
 if __name__ == "__main__":
