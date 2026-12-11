@@ -70,34 +70,53 @@ st.markdown(
     color: #687078;
     margin-bottom: 18px;
   }
-  /* 将左侧单选框美化为 AWS 扁平清爽菜单 */
-  section[data-testid="stSidebar"] div[role="radiogroup"] {
-    gap: 2px;
+  /* 左侧导航栏：纯平一条条 AWS Lightsail 风格（无圆点、无胶囊框） */
+  section[data-testid="stSidebar"] .stButton {
+    margin-bottom: 2px !important;
   }
-  section[data-testid="stSidebar"] div[role="radiogroup"] label {
-    padding: 8px 12px !important;
-    border-radius: 6px;
-    margin: 0 !important;
-    transition: background-color 0.15s ease;
-    cursor: pointer;
+  section[data-testid="stSidebar"] .stButton > button {
+    border: none !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+    justify-content: flex-start !important;
+    text-align: left !important;
+    padding: 7px 12px !important;
+    font-size: 14px !important;
+    min-height: 36px !important;
   }
-  section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
-    background-color: #F0F3F5;
+  section[data-testid="stSidebar"] .stButton > button[kind="secondary"],
+  section[data-testid="stSidebar"] .stButton > button[data-testid="stBaseButton-secondary"] {
+    background-color: transparent !important;
+    color: #354150 !important;
+    font-weight: 500 !important;
+    border: none !important;
   }
-  section[data-testid="stSidebar"] div[role="radiogroup"] label > div:first-child {
-    display: none; /* 隐藏圆点，呈现纯粹导航文字风格 */
+  section[data-testid="stSidebar"] .stButton > button[kind="secondary"]:hover,
+  section[data-testid="stSidebar"] .stButton > button[data-testid="stBaseButton-secondary"]:hover {
+    background-color: #EFF2F5 !important;
+    color: #0F1419 !important;
   }
-  section[data-testid="stSidebar"] div[role="radiogroup"] label[data-checked="true"],
-  section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) {
-    background-color: #EEF6FC;
-  }
-  section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p {
+  section[data-testid="stSidebar"] .stButton > button[kind="primary"],
+  section[data-testid="stSidebar"] .stButton > button[data-testid="stBaseButton-primary"] {
+    background-color: #EEF6FC !important;
     color: #0972D3 !important;
     font-weight: 700 !important;
+    border: none !important;
+    border-left: 3px solid #0972D3 !important;
+    border-radius: 0 6px 6px 0 !important;
   }
-  section[data-testid="stSidebar"] div[role="radiogroup"] p {
-    font-size: 14px;
-    color: #354150;
+  section[data-testid="stSidebar"] .stButton > button[kind="primary"]:hover,
+  section[data-testid="stSidebar"] .stButton > button[data-testid="stBaseButton-primary"]:hover {
+    background-color: #E3F0FB !important;
+    color: #0972D3 !important;
+  }
+  .nav-group-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #7D8998;
+    letter-spacing: 0.4px;
+    padding: 4px 12px 6px 12px;
+    margin-top: 4px;
   }
 
   /* 3. AWS 风格页面标题区 */
@@ -170,30 +189,42 @@ st.markdown(
     color: #0F1419;
   }
 
-  /* 6. AWS Cloudscape 胶囊按钮风格 */
-  .stButton > button, .stDownloadButton > button {
+  /* 6. AWS Cloudscape 胶囊按钮风格（仅作用于主内容区） */
+  .main .stButton > button, .main .stDownloadButton > button {
     border-radius: 20px !important;
     font-size: 13.5px !important;
     font-weight: 600 !important;
     padding: 0.42rem 1.15rem !important;
     transition: all 0.15s ease !important;
   }
-  .stButton > button[kind="secondary"], .stDownloadButton > button[kind="secondary"] {
+  .main .stButton > button[kind="secondary"],
+  .main .stButton > button[data-testid="stBaseButton-secondary"],
+  .main .stDownloadButton > button[kind="secondary"],
+  .main .stDownloadButton > button[data-testid="stBaseButton-secondary"] {
     background-color: #FFFFFF !important;
     color: #0972D3 !important;
     border: 1.5px solid #0972D3 !important;
   }
-  .stButton > button[kind="secondary"]:hover, .stDownloadButton > button[kind="secondary"]:hover {
+  .main .stButton > button[kind="secondary"]:hover,
+  .main .stButton > button[data-testid="stBaseButton-secondary"]:hover,
+  .main .stDownloadButton > button[kind="secondary"]:hover,
+  .main .stDownloadButton > button[data-testid="stBaseButton-secondary"]:hover {
     background-color: #F2F8FD !important;
     border-color: #033160 !important;
     color: #033160 !important;
   }
-  .stButton > button[kind="primary"], .stDownloadButton > button[kind="primary"] {
+  .main .stButton > button[kind="primary"],
+  .main .stButton > button[data-testid="stBaseButton-primary"],
+  .main .stDownloadButton > button[kind="primary"],
+  .main .stDownloadButton > button[data-testid="stBaseButton-primary"] {
     background-color: #0972D3 !important;
     color: #FFFFFF !important;
     border: 1.5px solid #0972D3 !important;
   }
-  .stButton > button[kind="primary"]:hover, .stDownloadButton > button[kind="primary"]:hover {
+  .main .stButton > button[kind="primary"]:hover,
+  .main .stButton > button[data-testid="stBaseButton-primary"]:hover,
+  .main .stDownloadButton > button[kind="primary"]:hover,
+  .main .stDownloadButton > button[data-testid="stBaseButton-primary"]:hover {
     background-color: #033160 !important;
     border-color: #033160 !important;
   }
@@ -578,14 +609,24 @@ def render_sidebar(kb: LocalKnowledgeBase, is_live: bool) -> str:
         st.markdown('<div class="nav-brand">🎯 JobPilot AI</div>', unsafe_allow_html=True)
         st.markdown('<div class="nav-sub">智能靶向求职工作台 · V2.5</div>', unsafe_allow_html=True)
 
-        selected = st.radio(
-            "导航",
-            NAV_ITEMS,
-            index=NAV_ITEMS.index(st.session_state["nav_page"]),
-            label_visibility="collapsed",
-        )
-        if selected != st.session_state["nav_page"]:
-            st.session_state["nav_page"] = selected
+        current = st.session_state["nav_page"]
+        st.markdown('<div class="nav-group-label">求职工作流</div>', unsafe_allow_html=True)
+        for item in NAV_ITEMS[:6]:
+            btn_type = "primary" if item == current else "secondary"
+            if st.button(item, key=f"nav_{item}", type=btn_type, use_container_width=True):
+                st.session_state["nav_page"] = item
+                st.rerun()
+
+        st.divider()
+        st.markdown('<div class="nav-group-label">监控与配置</div>', unsafe_allow_html=True)
+        sys_item = NAV_ITEMS[6]
+        if st.button(
+            sys_item,
+            key=f"nav_{sys_item}",
+            type="primary" if sys_item == current else "secondary",
+            use_container_width=True,
+        ):
+            st.session_state["nav_page"] = sys_item
             st.rerun()
 
         st.divider()
@@ -607,7 +648,7 @@ def render_sidebar(kb: LocalKnowledgeBase, is_live: bool) -> str:
         if st.session_state.get("traces"):
             st.caption(f"最近工作流：{len(st.session_state['traces'])} 个节点已执行")
 
-    return selected
+    return st.session_state["nav_page"]
 
 
 def render_context_summary_card(kb: LocalKnowledgeBase, is_live: bool) -> None:
