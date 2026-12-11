@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List
 
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 import streamlit.components.v1 as components
@@ -12,7 +13,7 @@ from dotenv import load_dotenv
 
 from core.llm_client import LLMClient, LLMConfig
 from core.rag import LocalKnowledgeBase
-from core.tools import parse_uploaded_file
+from core.tools import parse_jobs_text, parse_jobs_upload, parse_uploaded_file
 from core.workflow import JobPilotWorkflow, TraceStep
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -217,6 +218,8 @@ def init_session_state() -> None:
         "diagnosis_result": None,
         "company_result": None,
         "roadmap_result": None,
+        "batch_jobs": [],
+        "batch_screen_result": None,
         "interview_active": False,
         "interview_finished": False,
         "interview_round": 0,
@@ -327,6 +330,94 @@ def build_radar_chart(
         height=290,
         margin=dict(l=35, r=35, t=42, b=38),
         paper_bgcolor="rgba(0,0,0,0)",
+        font={"family": "Microsoft YaHei, PingFang SC, sans-serif"},
+    )
+    return fig
+
+
+def build_screening_scatter(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
+    """岗位海选四象限气泡图：X=技能匹配度，Y=求职意向契合度。"""
+    color_map = {
+        "gold": "#059669",
+        "good": "#2563EB",
+        "watch": "#D97706",
+        "reject": "#DC2626",
+    }
+    label_map = {
+        "gold": "🔥 黄金必投",
+        "good": "✅ 冲刺可投",
+        "watch": "⚠️ 谨慎观望",
+        "reject": "🛑 建议淘汰",
+    }
+    fig = go.Figure()
+    for code in ("gold", "good", "watch", "reject"):
+        subset = [j for j in ranked_jobs if j["tier_code"] == code]
+        if not subset:
+            continue
+        fig.add_trace(
+            go.Scatter(
+                x=[j["skill_score"] for j in subset],
+                y=[j["intent_score"] for j in subset],
+                mode="markers+text",
+                name=label_map[code],
+                text=[j["company"][:6] for j in subset],
+                textposition="top center",
+                marker=dict(
+                    size=[max(14, j["final_score"] * 0.34) for j in subset],
+                    color=color_map[code],
+                    opacity=0.85,
+                    line=dict(width=1.5, color="#FFFFFF"),
+                ),
+                hovertemplate=(
+                    "<b>%{customdata[0]} · %{customdata[1]}</b><br>"
+                    "城市：%{customdata[2]} | 薪资：%{customdata[3]}<br>"
+                    "技能匹配：%{x} 分 | 意向契合：%{y} 分<br>"
+                    "综合推荐分：<b>%{customdata[4]} 分</b><extra></extra>"
+                ),
+                customdata=[
+                    [j["company"], j["title"], j["city"], j["salary"], j["final_score"]]
+                    for j in subset
+                ],
+            )
+        )
+    fig.add_vline(x=60, line_dash="dot", line_color="#CBD5E1")
+    fig.add_hline(y=65, line_dash="dot", line_color="#CBD5E1")
+    fig.update_layout(
+        title={"text": "岗位决策四象限分布（右上角为黄金必投区）", "font": {"size": 14.5, "color": "#0F172A"}, "x": 0.5},
+        xaxis=dict(title="简历技能匹配度", range=[15, 105], gridcolor="#F1F5F9"),
+        yaxis=dict(title="个人意向契合度（城市/薪资/方向）", range=[15, 105], gridcolor="#F1F5F9"),
+        legend=dict(orientation="h", yanchor="bottom", y=-0.24, xanchor="center", x=0.5),
+        height=340,
+        margin=dict(l=45, r=20, t=42, b=55),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#FFFFFF",
+        font={"family": "Microsoft YaHei, PingFang SC, sans-serif"},
+    )
+    return fig
+
+
+def build_screening_bar(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
+    """岗位综合推荐分横向柱状图。"""
+    top = list(reversed(ranked_jobs[:10]))
+    color_map = {"gold": "#059669", "good": "#2563EB", "watch": "#D97706", "reject": "#DC2626"}
+    fig = go.Figure(
+        go.Bar(
+            x=[j["final_score"] for j in top],
+            y=[f"{j['company'][:6]}·{j['title'][:10]}" for j in top],
+            orientation="h",
+            marker_color=[color_map.get(j["tier_code"], "#2563EB") for j in top],
+            text=[f"{j['final_score']}分" for j in top],
+            textposition="outside",
+        )
+    )
+    fig.update_layout(
+        title={"text": "候选岗位综合推荐分排行（Top 10）", "font": {"size": 14.5, "color": "#0F172A"}, "x": 0.5},
+        xaxis=dict(title="综合推荐分", range=[0, 108], gridcolor="#F1F5F9"),
+        yaxis=dict(tickfont={"size": 11.5}),
+        height=340,
+        margin=dict(l=10, r=35, t=42, b=40),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#FFFFFF",
         font={"family": "Microsoft YaHei, PingFang SC, sans-serif"},
     )
     return fig
@@ -467,14 +558,14 @@ def main() -> None:
         <div class="hero-banner">
           <div class="hero-title">🎯 JobPilot AI · 智能靶向求职陪跑平台</div>
           <div class="hero-subtitle">
-            围绕「个人简历 + 目标岗位 JD」双输入，构建 诊断评分 → STAR 重构导出 → 实时企业背调 → 多轮语音模拟面试 → 7天冲刺规划 端到端闭环
+            围绕「个人简历 + 求职意向 + 岗位池」，构建 批量岗位海选 → 诊断评分 → STAR 重构导出 → 实时企业背调 → 多轮语音模拟面试 → 7天冲刺 全链路闭环
           </div>
           <div class="hero-pills">
             <span class="hero-pill">{engine_badge}</span>
             <span class="hero-pill">📚 本地 RAG 知识库：{len(kb.chunks)} 切片</span>
-            <span class="hero-pill">🔌 MCP 协议服务：4 工具在线</span>
+            <span class="hero-pill">🔌 MCP 协议服务：5 工具在线</span>
             <span class="hero-pill">🛡️ 多模态解析 + 异常拦截守卫</span>
-            <span class="hero-pill">🤖 4 大子智能体协同编排</span>
+            <span class="hero-pill">🤖 5 大子智能体协同编排</span>
           </div>
         </div>
         """,
@@ -579,15 +670,205 @@ def main() -> None:
 
     st.write("")
 
-    # ---------- 四大智能体工作区 ----------
-    tab1, tab2, tab3, tab4 = st.tabs(
+    # ---------- 五大智能体工作区 ----------
+    tab_screen, tab1, tab2, tab3, tab4 = st.tabs(
         [
+            "🔎 批量岗位海选筛选（1对多）",
             "🎯 简历诊断与 PDF 重构",
             "🔍 目标企业实时背调",
             "🎙️ 靶向多轮模拟面试",
             "🗓️ 7 天求职冲刺规划",
         ]
     )
+
+    # ==================== TAB 0: 批量岗位海选筛选 ====================
+    with tab_screen:
+        st.markdown(
+            "全链路执行：**导入多个岗位 + 设置个人求职意向 → MCP 循环批处理算分与排雷 → 子智能体 E（海选决策顾问）→ 一键锁定目标岗位全站联动**"
+        )
+        with st.container(border=True):
+            st.markdown("##### 1️⃣ 设置个人求职意向与排雷红线")
+            p1, p2, p3 = st.columns([1.4, 1.1, 1.5])
+            pref_cities = p1.multiselect(
+                "期望工作城市",
+                ["不限", "北京", "上海", "深圳", "杭州", "广州", "成都", "南京", "远程"],
+                default=["北京", "上海", "杭州", "深圳"],
+            )
+            min_salary_k = p2.slider("最低期望月薪 (K)", min_value=0, max_value=40, value=16, step=1)
+            dir_keywords = p3.text_input(
+                "偏好方向关键词（逗号分隔）",
+                value="AI, Agent, Python, RAG, 后端",
+            )
+            exclude_flags = st.multiselect(
+                "排雷红线（岗位中命中以下词汇将自动扣分并标红预警）",
+                ["外包", "驻场", "大小周", "单休", "销售", "培训", "无底薪"],
+                default=["外包", "大小周", "单休", "培训", "销售"],
+            )
+
+        with st.container(border=True):
+            st.markdown("##### 2️⃣ 批量导入候选岗位池（支持 CSV / TXT 上传、粘贴或一键加载示例）")
+            imp1, imp2 = st.columns([2.2, 1.3])
+            jobs_file = imp1.file_uploader(
+                "上传岗位表（CSV 含：公司名称,岗位名称,工作城市,薪资范围,岗位JD；或分段 TXT）",
+                type=["csv", "txt", "md"],
+                key="batch_jobs_uploader",
+            )
+            if jobs_file is not None:
+                parsed_jobs, j_err = parse_jobs_upload(jobs_file.name, jobs_file.getvalue())
+                if j_err:
+                    st.error(j_err)
+                else:
+                    st.session_state["batch_jobs"] = parsed_jobs
+                    st.success(f"成功从 `{jobs_file.name}` 解析 {len(parsed_jobs)} 个候选岗位！")
+
+            imp2.write("")
+            imp2.write("")
+            if imp2.button("📦 一键加载 10 个模拟校招岗位池", use_container_width=True):
+                sample_csv = BASE_DIR / "samples" / "示例岗位池_10个校招岗位.csv"
+                parsed_jobs, j_err = parse_jobs_upload(sample_csv.name, sample_csv.read_bytes())
+                if not j_err:
+                    st.session_state["batch_jobs"] = parsed_jobs
+                    st.success(f"已加载 {len(parsed_jobs)} 个覆盖大厂/创业/外包/坑岗的测试岗位池！")
+
+            with st.expander("或者直接粘贴多段岗位文本（每条岗位用 --- 分隔）", expanded=False):
+                raw_paste = st.text_area(
+                    "粘贴多条岗位文本（首行格式：公司 | 岗位 | 城市 | 薪资）",
+                    height=130,
+                    placeholder="字节跳动 | AI应用开发 | 北京 | 22-30K\n负责Python、RAG与Agent开发...\n---\n某外包公司 | 驻场开发 | 上海 | 10-14K\n大小周驻场维护脚本...",
+                )
+                if st.button("📥 解析粘贴的岗位文本"):
+                    parsed_jobs, j_err = parse_jobs_text(raw_paste)
+                    if j_err:
+                        st.error(j_err)
+                    else:
+                        st.session_state["batch_jobs"] = parsed_jobs
+                        st.success(f"已解析 {len(parsed_jobs)} 个岗位！")
+
+            loaded_jobs = st.session_state.get("batch_jobs", [])
+            if loaded_jobs:
+                st.caption(f"📋 当前岗位池已就绪：共 **{len(loaded_jobs)} 个岗位**（下方可直接启动 1 对多智能筛选）")
+                with st.expander("预览已导入的岗位池清单", expanded=False):
+                    st.dataframe(
+                        pd.DataFrame(
+                            [
+                                {
+                                    "编号": j["id"],
+                                    "公司": j["company"],
+                                    "岗位名称": j["title"],
+                                    "城市": j["city"],
+                                    "薪资": j["salary"],
+                                }
+                                for j in loaded_jobs
+                            ]
+                        ),
+                        use_container_width=True,
+                        hide_index=True,
+                    )
+
+        if st.button("🚀 启动 1 对多批量岗位智能海选筛选", type="primary"):
+            if not st.session_state.get("batch_jobs"):
+                st.warning("请先上传岗位表，或点击上方「📦 一键加载 10 个模拟校招岗位池」。")
+            else:
+                val = workflow.validate_inputs(
+                    st.session_state["resume_text"], st.session_state["jd_text"], require_jd=False
+                )
+                if not val.valid:
+                    record_telemetry(val.traces)
+                    st.session_state["batch_screen_result"] = None
+                    st.error(f"🛑 **触发异常处理分支 [{val.error_type}]**：{val.message}")
+                else:
+                    prefs = {
+                        "cities": pref_cities,
+                        "min_salary_k": min_salary_k,
+                        "direction_keywords": dir_keywords,
+                        "exclude_flags": exclude_flags,
+                    }
+                    with st.status("正在循环遍历岗位池执行多维匹配与排雷...", expanded=True) as status:
+                        st.write(f"① 通过简历校验，启动 MCP 循环批处理引擎遍历 {len(st.session_state['batch_jobs'])} 个岗位...")
+                        st.write("② 逐一计算技能匹配度、城市/薪资意向契合度与避雷红线扣分...")
+                        st.write("③ 子智能体 E（海选决策顾问）正在结合 DeepSeek 生成投递优先级建议...")
+                        s_res = workflow.run_batch_job_screening(
+                            st.session_state["resume_text"],
+                            st.session_state["batch_jobs"],
+                            prefs,
+                        )
+                        status.update(label="✅ 批量岗位海选筛选与智能分级完成！", state="complete")
+                    record_telemetry(val.traces + s_res["traces"], s_res["mcp_logs"])
+                    st.session_state["batch_screen_result"] = s_res
+                    st.rerun()
+
+        s_res = st.session_state.get("batch_screen_result")
+        if s_res:
+            st.divider()
+            sm = s_res["summary"]
+            ranked = s_res["ranked_jobs"]
+
+            k1, k2, k3, k4 = st.columns(4)
+            k1.metric("🔥 黄金必投", f"{sm['gold']} 个")
+            k2.metric("✅ 冲刺可投", f"{sm['good']} 个")
+            k3.metric("⚠️ 谨慎观望", f"{sm['watch']} 个")
+            k4.metric("🛑 建议淘汰/避雷", f"{sm['reject']} 个")
+
+            st.info(f"🧠 **海选决策顾问总评**：{s_res['executive_summary']}")
+
+            g1, g2 = st.columns(2)
+            with g1:
+                st.plotly_chart(build_screening_scatter(ranked), use_container_width=True)
+            with g2:
+                st.plotly_chart(build_screening_bar(ranked), use_container_width=True)
+
+            st.markdown("#### 📊 批量岗位筛选分级明细榜")
+            df_rank = pd.DataFrame(
+                [
+                    {
+                        "优先级分级": j["tier"],
+                        "综合分": j["final_score"],
+                        "公司": j["company"],
+                        "岗位名称": j["title"],
+                        "城市": j["city"],
+                        "薪资": j["salary"],
+                        "技能分": j["skill_score"],
+                        "意向分": j["intent_score"],
+                        "排雷预警": "、".join(j["risk_hits"]) if j["risk_hits"] else "无",
+                        "AI 推荐 / 劝退理由": j.get("ai_reason", ""),
+                    }
+                    for j in ranked
+                ]
+            )
+            st.dataframe(df_rank, use_container_width=True, hide_index=True)
+
+            # 全站无缝联动：选中任意岗位一键同步到后续模块
+            with st.container(border=True):
+                st.markdown("##### 🎯 全站联动：锁定心仪岗位，无缝进入简历改写 / 企业背调 / 模拟面试")
+                options = [
+                    f"{j['tier']} | {j['final_score']}分 | {j['company']} - {j['title']} ({j['city']} · {j['salary']})"
+                    for j in ranked
+                ]
+                lk1, lk2, lk3 = st.columns([3, 1.5, 1.2])
+                chosen_label = lk1.selectbox("选择要进一步攻坚的目标岗位", options, label_visibility="collapsed")
+                chosen_idx = options.index(chosen_label)
+                chosen_job = ranked[chosen_idx]
+
+                if lk2.button("🎯 一键设为当前目标岗位", type="primary", use_container_width=True):
+                    st.session_state["target_role"] = f"{chosen_job['company']} · {chosen_job['title']}"
+                    st.session_state["jd_text"] = (
+                        f"公司名称：{chosen_job['company']}\n"
+                        f"岗位名称：{chosen_job['title']}\n"
+                        f"工作城市：{chosen_job['city']} | 薪资范围：{chosen_job['salary']}\n"
+                        f"岗位职责与要求：\n{chosen_job['jd']}"
+                    )
+                    st.session_state["company_input_val"] = chosen_job["company"]
+                    st.success(
+                        f"已锁定「{chosen_job['company']} · {chosen_job['title']}」！现在切换到右侧「🎯 简历诊断」「🔍 企业背调」「🎙️ 模拟面试」即可直接针对该岗位展开！"
+                    )
+
+                lk3.download_button(
+                    "⬇️ 导出筛选榜 CSV",
+                    data=df_rank.to_csv(index=False).encode("utf-8-sig"),
+                    file_name="JobPilot_批量岗位筛选结果.csv",
+                    mime="text/csv",
+                    use_container_width=True,
+                )
 
     # ==================== TAB 1 ====================
     with tab1:

@@ -10,6 +10,7 @@ from core.tools import (
     calculate_match_metrics,
     render_resume_html,
     render_resume_pdf,
+    screen_jobs_batch,
     web_search_company,
 )
 
@@ -84,12 +85,26 @@ class JobPilotMCPServer:
                     "required": ["candidate_name", "target_role", "rewritten_markdown"],
                 },
             },
+            {
+                "name": "batch_screen_jobs",
+                "description": "循环批处理岗位海选工具：将 1 份简历与求职意向批量匹配 N 个岗位，输出多维评分、排雷标记与优先级分级",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "resume_text": {"type": "string"},
+                        "jobs": {"type": "array"},
+                        "preferences": {"type": "object"},
+                    },
+                    "required": ["resume_text", "jobs", "preferences"],
+                },
+            },
         ]
         self._handlers: Dict[str, Callable[[Dict[str, Any]], Any]] = {
             "score_resume_jd": self._handle_score,
             "query_career_rag": self._handle_rag,
             "search_company_intel": self._handle_search,
             "export_resume_bundle": self._handle_export,
+            "batch_screen_jobs": self._handle_batch_screen,
         }
 
     def list_tools(self) -> Dict[str, Any]:
@@ -162,8 +177,20 @@ class JobPilotMCPServer:
         )
         return {"pdf_bytes": pdf_bytes, "html_str": html_str}
 
+    def _handle_batch_screen(self, args: Dict[str, Any]) -> Dict[str, Any]:
+        return screen_jobs_batch(args["resume_text"], args["jobs"], args["preferences"])
+
     @staticmethod
     def _summarize_result(tool_name: str, result: Any) -> Dict[str, Any]:
+        if tool_name == "batch_screen_jobs":
+            return {
+                "summary": result["summary"],
+                "top_job": (
+                    f"{result['ranked_jobs'][0]['company']} - {result['ranked_jobs'][0]['title']} ({result['ranked_jobs'][0]['final_score']}分)"
+                    if result["ranked_jobs"]
+                    else "none"
+                ),
+            }
         if tool_name == "score_resume_jd":
             return {
                 "overall_score": result["overall_score"],

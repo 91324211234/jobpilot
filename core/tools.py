@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import csv
 import html
 import io
 import os
@@ -253,6 +254,222 @@ def calculate_match_metrics(resume_text: str, jd_text: str) -> Dict[str, Any]:
         "matched_keywords": matched[:12],
         "missing_keywords": missing[:10],
     }
+
+
+def _parse_salary_k(salary_text: str) -> Tuple[float, float]:
+    """解析薪资文本（如 '18-25K'、'15k~22k'、'20K'），返回 (下限K, 上限K)。"""
+    nums = [float(x) for x in re.findall(r"(\d+(?:\.\d+)?)", salary_text or "")]
+    if not nums:
+        return 0.0, 0.0
+    # 若写的是元（如 15000-20000），自动换算为 K
+    if nums[0] >= 1000:
+        nums = [round(x / 1000.0, 1) for x in nums]
+    if len(nums) == 1:
+        return nums[0], nums[0]
+    return min(nums[0], nums[1]), max(nums[0], nums[1])
+
+
+def parse_jobs_upload(file_name: str, file_bytes: bytes) -> Tuple[List[Dict[str, str]], str]:
+    """
+    批量岗位文件解析器：支持 CSV 与多段 TXT 岗位文本。
+    返回: (jobs_list, error_msg)
+    """
+    ext = "." + file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
+    jobs: List[Dict[str, str]] = []
+
+    if ext == ".csv":
+        try:
+            text = file_bytes.decode("utf-8-sig", errors="ignore")
+            reader = csv.DictReader(io.StringIO(text))
+            for idx, row in enumerate(reader, start=1):
+                norm = {str(k or "").strip(): str(v or "").strip() for k, v in row.items()}
+                company = norm.get("公司名称") or norm.get("公司") or norm.get("company") or f"企业{idx}"
+                title = norm.get("岗位名称") or norm.get("岗位") or norm.get("职位") or norm.get("title") or f"岗位{idx}"
+                city = norm.get("工作城市") or norm.get("城市") or norm.get("city") or "未注明"
+                salary = norm.get("薪资范围") or norm.get("薪资") or norm.get("salary") or "面议"
+                jd = norm.get("岗位JD") or norm.get("JD") or norm.get("岗位职责") or norm.get("jd") or ""
+                if len(jd) >= 5 or title:
+                    jobs.append(
+                        {
+                            "id": f"JOB-{idx:02d}",
+                            "company": company,
+                            "title": title,
+                            "city": city,
+                            "salary": salary,
+                            "jd": jd or f"{company} {title}",
+                        }
+                    )
+            if not jobs:
+                return [], "CSV 文件中未识别到有效岗位行，请确保包含「公司名称、岗位名称、工作城市、薪资范围、岗位JD」列。"
+            return jobs, ""
+        except Exception as exc:
+            return [], f"CSV 解析失败：{exc}"
+
+    if ext in {".txt", ".md"}:
+        text = file_bytes.decode("utf-8", errors="ignore").strip()
+        return parse_jobs_text(text)
+
+    return [], f"暂不支持 {ext} 格式，请上传 CSV 或 TXT 文件。"
+
+
+def parse_jobs_text(raw_text: str) -> Tuple[List[Dict[str, str]], str]:
+    """将粘贴的多段岗位文本（用 --- 或空行分隔）拆分为结构化岗位列表。"""
+    raw = (raw_text or "").strip()
+    if not raw:
+        return [], "请先粘贴至少 1 条岗位信息。"
+
+    blocks = [b.strip() for b in re.split(r"\n\s*---+\s*\n|\n{2,}", raw) if len(b.strip()) >= 12]
+    jobs: List[Dict[str, str]] = []
+    for idx, blk in enumerate(blocks, start=1):
+        lines = [ln.strip() for ln in blk.splitlines() if ln.strip()]
+        header = lines[0]
+        parts = [p.strip() for p in re.split(r"[|｜/]", header) if p.strip()]
+        company = parts[0] if len(parts) >= 2 else f"目标企业{idx}"
+        title = parts[1] if len(parts) >= 2 else header[:30]
+        city = parts[2] if len(parts) >= 3 else "未注明"
+        salary = parts[3] if len(parts) >= 4 else "面议"
+        jd = "\n".join(lines[1:]).strip() if len(lines) > 1 else blk
+        jobs.append(
+            {
+                "id": f"JOB-{idx:02d}",
+                "company": company,
+                "title": title,
+                "city": city,
+                "salary": salary,
+                "jd": jd,
+            }
+        )
+    if not jobs:
+        return [], "未能从文本中识别出有效岗位，请每条岗位之间用空行或 --- 分隔。"
+    return jobs, ""
+
+
+def screen_jobs_batch(
+    resume_text: str,
+    jobs: List[Dict[str, str]],
+    preferences: Dict[str, Any],
+) -> Dict[str, Any]:
+    """
+    Python 循环批处理 + 多维量化筛选引擎（1 份简历 + 个人求职意向 vs N 个岗位）：
+    逐一计算：技能匹配分 + 意向契合分（城市/薪资/方向） - 排雷扣分 -> 输出分级推荐榜。
+    """
+    preferred_cities = [c.strip() for c in preferences.get("cities", []) if c.strip()]
+    min_salary_k = float(preferences.get("min_salary_k", 0) or 0)
+    target_keywords = [
+        k.strip().lower()
+        for k in re.split(r"[,，、\s]+", str(preferences.get("direction_keywords", "")))
+        if k.strip()
+    ]
+    exclude_flags = [f.strip() for f in preferences.get("exclude_flags", []) if f.strip()]
+
+    results: List[Dict[str, Any]] = []
+    for job in jobs:
+        full_text = f"{job.get('company', '')} {job.get('title', '')} {job.get('jd', '')}"
+        full_low = full_text.lower()
+
+        # 1. 复用代码算分模块计算简历与该岗位的技能匹配度
+        m = calculate_match_metrics(resume_text, job.get("jd", ""))
+        skill_score = m["overall_score"]
+
+        # 2. 计算个人求职意向契合分（满分 100：城市 35 + 薪资 35 + 方向偏好 30）
+        city = job.get("city", "未注明")
+        if not preferred_cities or "不限" in preferred_cities:
+            city_score = 35
+            city_match = True
+        elif any(pc in city for pc in preferred_cities) or "远程" in city:
+            city_score = 35
+            city_match = True
+        else:
+            city_score = 10
+            city_match = False
+
+        sal_low, sal_high = _parse_salary_k(job.get("salary", ""))
+        sal_mid = (sal_low + sal_high) / 2.0 if sal_high > 0 else 0.0
+        if min_salary_k <= 0 or sal_high == 0:
+            salary_score = 30
+            salary_ok = True
+        elif sal_high >= min_salary_k and sal_mid >= min_salary_k:
+            salary_score = 35
+            salary_ok = True
+        elif sal_high >= min_salary_k:
+            salary_score = 25
+            salary_ok = True
+        else:
+            ratio = max(0.2, sal_high / max(min_salary_k, 1.0))
+            salary_score = int(round(35 * ratio))
+            salary_ok = False
+
+        if not target_keywords:
+            dir_score = 25
+        else:
+            dir_hits = sum(1 for kw in target_keywords if kw in full_low)
+            dir_score = min(30, 8 + int(round((dir_hits / len(target_keywords)) * 22)))
+
+        intent_score = min(100, city_score + salary_score + dir_score)
+
+        # 3. 排雷红线检测
+        risk_hits: List[str] = []
+        for flag in exclude_flags:
+            if flag in full_text:
+                risk_hits.append(flag)
+        # 额外内置高危关键词检测（培训贷/收费/分期扣款）
+        for danger in ("培训协议", "分期扣款", "培训贷", "交押金"):
+            if danger in full_text and danger not in risk_hits:
+                risk_hits.append(f"高危:{danger}")
+
+        risk_penalty = min(40, len(risk_hits) * 20)
+        final_score = int(round(skill_score * 0.55 + intent_score * 0.45 - risk_penalty))
+        final_score = max(5, min(98, final_score))
+
+        # 4. 智能分级
+        if risk_hits:
+            tier = "🛑 建议淘汰"
+            tier_code = "reject"
+        elif final_score >= 74 and city_match and salary_ok:
+            tier = "🔥 黄金必投"
+            tier_code = "gold"
+        elif final_score >= 60:
+            tier = "✅ 冲刺可投"
+            tier_code = "good"
+        elif final_score >= 48:
+            tier = "⚠️ 谨慎观望"
+            tier_code = "watch"
+        else:
+            tier = "🛑 建议淘汰"
+            tier_code = "reject"
+
+        results.append(
+            {
+                "id": job.get("id", ""),
+                "company": job.get("company", ""),
+                "title": job.get("title", ""),
+                "city": city,
+                "salary": job.get("salary", "面议"),
+                "salary_mid_k": round(sal_mid, 1),
+                "jd": job.get("jd", ""),
+                "skill_score": skill_score,
+                "intent_score": intent_score,
+                "risk_penalty": risk_penalty,
+                "final_score": final_score,
+                "tier": tier,
+                "tier_code": tier_code,
+                "matched_keywords": m["matched_keywords"][:6],
+                "missing_keywords": m["missing_keywords"][:5],
+                "risk_hits": risk_hits,
+                "city_match": city_match,
+                "salary_ok": salary_ok,
+            }
+        )
+
+    results.sort(key=lambda x: x["final_score"], reverse=True)
+    summary = {
+        "total": len(results),
+        "gold": sum(1 for r in results if r["tier_code"] == "gold"),
+        "good": sum(1 for r in results if r["tier_code"] == "good"),
+        "watch": sum(1 for r in results if r["tier_code"] == "watch"),
+        "reject": sum(1 for r in results if r["tier_code"] == "reject"),
+    }
+    return {"ranked_jobs": results, "summary": summary}
 
 
 def web_search_company(company_name: str, tavily_api_key: str = "") -> Dict[str, Any]:
