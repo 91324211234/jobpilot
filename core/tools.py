@@ -269,75 +269,83 @@ def _parse_salary_k(salary_text: str) -> Tuple[float, float]:
     return min(nums[0], nums[1]), max(nums[0], nums[1])
 
 
-def parse_jobs_upload(file_name: str, file_bytes: bytes) -> Tuple[List[Dict[str, str]], str]:
+def parse_jobs_upload(file_name: str, file_bytes: bytes) -> Tuple[List[Dict[str, Any]], str]:
     """
-    批量岗位文件解析器：支持 CSV 与多段 TXT 岗位文本。
-    返回: (jobs_list, error_msg)
+    批量岗位文件解析器：支持 CSV（UTF-8 / UTF-8-SIG / GBK）与多段 TXT 岗位文本，
+    自动抽取薪资上下限并兼容 5 维意愿选岗引擎。
     """
-    ext = "." + file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
-    jobs: List[Dict[str, str]] = []
+    from core.job_matcher import parse_custom_jd_text, parse_custom_jobs_csv
 
+    ext = "." + file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
     if ext == ".csv":
-        try:
-            text = file_bytes.decode("utf-8-sig", errors="ignore")
-            reader = csv.DictReader(io.StringIO(text))
-            for idx, row in enumerate(reader, start=1):
-                norm = {str(k or "").strip(): str(v or "").strip() for k, v in row.items()}
-                company = norm.get("公司名称") or norm.get("公司") or norm.get("company") or f"企业{idx}"
-                title = norm.get("岗位名称") or norm.get("岗位") or norm.get("职位") or norm.get("title") or f"岗位{idx}"
-                city = norm.get("工作城市") or norm.get("城市") or norm.get("city") or "未注明"
-                salary = norm.get("薪资范围") or norm.get("薪资") or norm.get("salary") or "面议"
-                jd = norm.get("岗位JD") or norm.get("JD") or norm.get("岗位职责") or norm.get("jd") or ""
-                if len(jd) >= 5 or title:
-                    jobs.append(
-                        {
-                            "id": f"JOB-{idx:02d}",
-                            "company": company,
-                            "title": title,
-                            "city": city,
-                            "salary": salary,
-                            "jd": jd or f"{company} {title}",
-                        }
-                    )
-            if not jobs:
-                return [], "CSV 文件中未识别到有效岗位行，请确保包含「公司名称、岗位名称、工作城市、薪资范围、岗位JD」列。"
-            return jobs, ""
-        except Exception as exc:
-            return [], f"CSV 解析失败：{exc}"
+        return parse_custom_jobs_csv(file_bytes)
 
     if ext in {".txt", ".md"}:
-        text = file_bytes.decode("utf-8", errors="ignore").strip()
-        return parse_jobs_text(text)
+        text: Optional[str] = None
+        for enc in ("utf-8-sig", "utf-8", "gb18030", "gbk"):
+            try:
+                text = file_bytes.decode(enc).strip()
+                break
+            except UnicodeDecodeError:
+                continue
+        if text is None:
+            return [], "无法识别文本编码，请另存为 UTF-8 或 GBK 后重试。"
+        raw_jobs, err = parse_jobs_text(text)
+        if err:
+            return [], err
+        enriched = []
+        for idx, j in enumerate(raw_jobs, start=1):
+            s_low, s_high = _parse_salary_k(j.get("salary", ""))
+            s_min = int(round(s_low)) if s_low > 0 else 16
+            s_max = int(round(s_high)) if s_high > 0 else max(s_min + 4, 22)
+            enriched.append(
+                parse_custom_jd_text(
+                    raw_text=j.get("jd", ""),
+                    title=j.get("title", ""),
+                    company=j.get("company", ""),
+                    city=j.get("city", "上海"),
+                    salary_min_k=s_min,
+                    salary_max_k=max(s_min, s_max),
+                    job_id=j.get("id", f"TXT-{idx:02d}"),
+                )
+            )
+        return enriched, ""
 
     return [], f"暂不支持 {ext} 格式，请上传 CSV 或 TXT 文件。"
 
 
-def parse_jobs_text(raw_text: str) -> Tuple[List[Dict[str, str]], str]:
-    """将粘贴的多段岗位文本（用 --- 或空行分隔）拆分为结构化岗位列表。"""
+def parse_jobs_text(raw_text: str) -> Tuple[List[Dict[str, Any]], str]:
+    """将粘贴的多段岗位文本（用 --- 或空行分隔）拆分为结构化岗位列表，并自动补齐隐性指标。"""
+    from core.job_matcher import parse_custom_jd_text
+
     raw = (raw_text or "").strip()
     if not raw:
         return [], "请先粘贴至少 1 条岗位信息。"
 
     blocks = [b.strip() for b in re.split(r"\n\s*---+\s*\n|\n{2,}", raw) if len(b.strip()) >= 12]
-    jobs: List[Dict[str, str]] = []
+    jobs: List[Dict[str, Any]] = []
     for idx, blk in enumerate(blocks, start=1):
         lines = [ln.strip() for ln in blk.splitlines() if ln.strip()]
         header = lines[0]
         parts = [p.strip() for p in re.split(r"[|｜/]", header) if p.strip()]
         company = parts[0] if len(parts) >= 2 else f"目标企业{idx}"
         title = parts[1] if len(parts) >= 2 else header[:30]
-        city = parts[2] if len(parts) >= 3 else "未注明"
-        salary = parts[3] if len(parts) >= 4 else "面议"
+        city = parts[2] if len(parts) >= 3 else "上海"
+        salary = parts[3] if len(parts) >= 4 else "16-24K"
         jd = "\n".join(lines[1:]).strip() if len(lines) > 1 else blk
+        s_low, s_high = _parse_salary_k(salary)
+        s_min = int(round(s_low)) if s_low > 0 else 16
+        s_max = int(round(s_high)) if s_high > 0 else max(s_min + 4, 22)
         jobs.append(
-            {
-                "id": f"JOB-{idx:02d}",
-                "company": company,
-                "title": title,
-                "city": city,
-                "salary": salary,
-                "jd": jd,
-            }
+            parse_custom_jd_text(
+                raw_text=jd,
+                title=title,
+                company=company,
+                city=city,
+                salary_min_k=s_min,
+                salary_max_k=max(s_min, s_max),
+                job_id=f"TXT-{idx:02d}",
+            )
         )
     if not jobs:
         return [], "未能从文本中识别出有效岗位，请每条岗位之间用空行或 --- 分隔。"

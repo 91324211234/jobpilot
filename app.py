@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import html
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -11,6 +13,11 @@ import streamlit as st
 import streamlit.components.v1 as components
 from dotenv import load_dotenv
 
+from core.job_matcher import (
+    generate_csv_template,
+    load_demo_jobs,
+    parse_custom_jd_text,
+)
 from core.llm_client import LLMClient, LLMConfig
 from core.rag import LocalKnowledgeBase
 from core.tools import parse_jobs_text, parse_jobs_upload, parse_uploaded_file
@@ -274,6 +281,20 @@ st.markdown(
   .trace-row.warn { border-left-color: #B8860B; background: #FFFDF5; }
   .trace-row.blocked { border-left-color: #D91515; background: #FFF5F5; }
 
+  /* 8.5 四象限与排雷徽章 */
+  .q-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 14px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .q-gold { background: #F2FBF5; color: #037F0C; border: 1px solid #B7E4C7; }
+  .q-sprint { background: #EEF6FC; color: #0972D3; border: 1px solid #B6D7F2; }
+  .q-safe { background: #FFFDF3; color: #8D6605; border: 1px solid #E2C97E; }
+  .q-hold { background: #F4F6F8; color: #5F6B7A; border: 1px solid #D5DBDB; }
+  .q-risk { background: #FFF5F5; color: #D91515; border: 1px solid #FECDCA; }
+
   /* 9. 清理默认多余装饰 */
   #MainMenu { visibility: hidden; }
   footer { visibility: hidden; }
@@ -338,6 +359,69 @@ PRESETS = {
     "自定义兼容接口": ("", "", ""),
 }
 
+PREF_PRESETS: Dict[str, Dict[str, Any]] = {
+    "balanced": {
+        "preferred_cities": [],
+        "min_salary_k": 12,
+        "expected_salary_k": 26,
+        "max_overtime_tolerance": "不限",
+        "company_types": [],
+        "role_categories": [],
+        "exclude_flags": ["外包", "驻场", "大小周", "单休", "培训", "销售"],
+        "w_salary": 25,
+        "w_city": 15,
+        "w_stability": 20,
+        "w_wlb": 25,
+        "w_growth": 15,
+        "ability_weight": 0.40,
+    },
+    "high_salary": {
+        "preferred_cities": ["北京", "上海", "深圳", "杭州"],
+        "min_salary_k": 24,
+        "expected_salary_k": 34,
+        "max_overtime_tolerance": "不限",
+        "company_types": [],
+        "role_categories": [],
+        "exclude_flags": ["外包", "驻场", "大小周", "单休", "培训", "销售"],
+        "w_salary": 45,
+        "w_city": 10,
+        "w_stability": 10,
+        "w_wlb": 5,
+        "w_growth": 30,
+        "ability_weight": 0.35,
+    },
+    "stable_wlb": {
+        "preferred_cities": [],
+        "min_salary_k": 14,
+        "expected_salary_k": 22,
+        "max_overtime_tolerance": "仅接受几乎不加班/准点双休",
+        "company_types": [],
+        "role_categories": [],
+        "exclude_flags": ["外包", "驻场", "大小周", "单休", "培训", "销售"],
+        "w_salary": 15,
+        "w_city": 15,
+        "w_stability": 35,
+        "w_wlb": 30,
+        "w_growth": 5,
+        "ability_weight": 0.40,
+    },
+    "conflict": {
+        "preferred_cities": ["成都"],
+        "min_salary_k": 35,
+        "expected_salary_k": 40,
+        "max_overtime_tolerance": "仅接受几乎不加班/准点双休",
+        "company_types": ["国企/央企"],
+        "role_categories": [],
+        "exclude_flags": ["外包", "驻场", "大小周", "单休", "培训", "销售"],
+        "w_salary": 35,
+        "w_city": 20,
+        "w_stability": 25,
+        "w_wlb": 20,
+        "w_growth": 0,
+        "ability_weight": 0.40,
+    },
+}
+
 NAV_ITEMS = [
     "概览与简历配置",
     "批量岗位海选",
@@ -362,9 +446,62 @@ def get_knowledge_base() -> LocalKnowledgeBase:
     return LocalKnowledgeBase(BASE_DIR / "knowledge_base")
 
 
+def _clean_company_name(raw_company: str) -> str:
+    cleaned = re.sub(r"[（(].*?[)）]", "", raw_company or "").strip()
+    return cleaned or (raw_company or "").strip()
+
+
+def _lock_job_and_jump(job: Dict[str, Any]) -> None:
+    """全站协同：锁定优选岗位，同步 JD 与企业名并自动跳转至简历诊断页面。"""
+    clean_comp = _clean_company_name(str(job.get("company", "")))
+    st.session_state["target_role"] = f"{clean_comp} · {job.get('title', '目标岗位')}"
+    st.session_state["jd_text"] = str(job.get("jd_text") or job.get("jd") or "")
+    st.session_state["company_input_val"] = clean_comp
+    st.session_state["selected_job_meta"] = {
+        "job_id": job.get("job_id", ""),
+        "title": job.get("title", ""),
+        "company": job.get("company", ""),
+        "clean_company": clean_comp,
+        "company_type": job.get("company_type", ""),
+        "city": job.get("city", ""),
+        "salary_range": f"{job.get('salary_min_k', 0)}-{job.get('salary_max_k', 0)}k × {job.get('salary_months', 14)}薪",
+        "overtime_level": job.get("overtime_level", ""),
+        "stability_level": job.get("stability_level", ""),
+        "composite_score": job.get("composite_score", 0),
+        "preference_score": job.get("preference_score", 0),
+        "ability_score": job.get("ability_score"),
+        "quadrant": job.get("quadrant", ""),
+    }
+    st.session_state["diagnosis_result"] = None
+    st.session_state["company_result"] = None
+    st.session_state["roadmap_result"] = None
+    st.session_state["interview_active"] = False
+    st.session_state["interview_finished"] = False
+    st.session_state["interview_round"] = 0
+    st.session_state["interview_messages"] = []
+    st.session_state["interview_scores"] = None
+    st.session_state["interview_rag_hits"] = []
+    st.session_state["form_sync_rev"] = int(st.session_state.get("form_sync_rev", 0)) + 1
+    prev_traces = list(st.session_state.get("traces", []))
+    prev_traces.append(
+        TraceStep(
+            node="跨页协同联动",
+            tech_tag="海选 → 单岗靶向上下文注入",
+            status="success",
+            detail=f"已锁定「{job.get('company', '')} · {job.get('title', '')}」，自动同步 JD 与企业名并切换至「简历诊断与重构」。",
+        )
+    )
+    st.session_state["traces"] = prev_traces
+    st.session_state["nav_page"] = "简历诊断与重构"
+
+
 def init_session_state() -> None:
     default_sc = SCENARIOS["AI / Python 开发岗（校招）"]
     env_key = os.getenv("OPENAI_API_KEY", "").strip()
+    try:
+        initial_jobs = load_demo_jobs()
+    except Exception:
+        initial_jobs = []
     defaults: Dict[str, Any] = {
         "nav_page": "概览与简历配置",
         "demo_mode": not bool(env_key),
@@ -382,8 +519,14 @@ def init_session_state() -> None:
         "traces": [],
         "mcp_logs": [],
         "intent_hint": None,
-        "batch_jobs": [],
+        "batch_jobs": initial_jobs,
         "batch_screen_result": None,
+        "selected_job_meta": None,
+        "pref_config": dict(PREF_PRESETS["balanced"]),
+        "pref_rev": 0,
+        "form_sync_rev": 0,
+        "job_rank_page": 1,
+        "job_rank_last_sig": "",
         "diagnosis_result": None,
         "company_result": None,
         "roadmap_result": None,
@@ -495,46 +638,74 @@ def build_radar_chart(
     return fig
 
 
-def build_screening_scatter(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
-    color_map = {"gold": "#037F0C", "good": "#0972D3", "watch": "#B8860B", "reject": "#D91515"}
-    label_map = {"gold": "黄金必投", "good": "冲刺可投", "watch": "谨慎观望", "reject": "建议淘汰"}
+def build_screening_scatter(
+    scored_jobs: List[Dict[str, Any]],
+    pref_threshold: int = 72,
+    ability_threshold: int = 60,
+) -> go.Figure:
+    quadrant_styles = {
+        "🌟 黄金首选岗": ("#037F0C", "circle", 14),
+        "🚀 梦想冲刺岗": ("#0972D3", "diamond", 12),
+        "🛡️ 稳妥保底岗": ("#B8860B", "square", 12),
+        "⚠️ 建议暂缓": ("#8A95A5", "circle-open", 10),
+        "🛑 高危排雷": ("#D91515", "x", 12),
+    }
     fig = go.Figure()
-    for code in ("gold", "good", "watch", "reject"):
-        subset = [j for j in ranked_jobs if j["tier_code"] == code]
+    for q_name, (color, symbol, size) in quadrant_styles.items():
+        subset = [j for j in scored_jobs if j.get("quadrant") == q_name and j.get("ability_score") is not None]
         if not subset:
             continue
         fig.add_trace(
             go.Scatter(
-                x=[j["skill_score"] for j in subset],
-                y=[j["intent_score"] for j in subset],
+                x=[j["ability_score"] for j in subset],
+                y=[j["preference_score"] for j in subset],
                 mode="markers+text",
-                name=label_map[code],
-                text=[j["company"][:6] for j in subset],
+                name=f"{q_name} ({len(subset)})",
+                text=[_clean_company_name(j["company"])[:6] for j in subset],
                 textposition="top center",
+                textfont={"size": 10, "color": "#354150"},
                 marker=dict(
-                    size=[max(14, j["final_score"] * 0.32) for j in subset],
-                    color=color_map[code],
+                    size=[max(size, j["composite_score"] * 0.28) for j in subset],
+                    color=color,
+                    symbol=symbol,
                     opacity=0.88,
                     line=dict(width=1.5, color="#FFFFFF"),
                 ),
                 hovertemplate=(
                     "<b>%{customdata[0]} · %{customdata[1]}</b><br>"
                     "城市：%{customdata[2]} | 薪资：%{customdata[3]}<br>"
-                    "技能匹配：%{x} 分 | 意向契合：%{y} 分<br>"
-                    "综合推荐分：<b>%{customdata[4]} 分</b><extra></extra>"
+                    "能力胜任：%{x} 分 | 意愿契合：%{y} 分<br>"
+                    "综合推荐分：<b>%{customdata[4]} 分</b> | 加班：%{customdata[5]}<extra></extra>"
                 ),
-                customdata=[[j["company"], j["title"], j["city"], j["salary"], j["final_score"]] for j in subset],
+                customdata=[
+                    [
+                        j["company"],
+                        j["title"],
+                        j["city"],
+                        f"{j.get('salary_min_k', 0)}-{j.get('salary_max_k', 0)}k×{j.get('salary_months', 14)}薪",
+                        j["composite_score"],
+                        j.get("overtime_level", "待核实"),
+                    ]
+                    for j in subset
+                ],
             )
         )
-    fig.add_vline(x=60, line_dash="dot", line_color="#D5DBDB")
-    fig.add_hline(y=65, line_dash="dot", line_color="#D5DBDB")
+    fig.add_vline(x=ability_threshold, line_dash="dot", line_color="#B8C2CC")
+    fig.add_hline(y=pref_threshold, line_dash="dot", line_color="#B8C2CC")
+    annotations = [
+        dict(x=98, y=98, text="🌟 黄金首选区", showarrow=False, font=dict(size=10.5, color="#037F0C"), xanchor="right", yanchor="top"),
+        dict(x=18, y=98, text="🚀 梦想冲刺区", showarrow=False, font=dict(size=10.5, color="#0972D3"), xanchor="left", yanchor="top"),
+        dict(x=98, y=18, text="🛡️ 稳妥保底区", showarrow=False, font=dict(size=10.5, color="#8D6605"), xanchor="right", yanchor="bottom"),
+        dict(x=18, y=18, text="⚠️ 暂缓 / 🛑 排雷", showarrow=False, font=dict(size=10.5, color="#687078"), xanchor="left", yanchor="bottom"),
+    ]
     fig.update_layout(
-        title={"text": "岗位决策四象限（右上角为黄金必投区）", "font": {"size": 14, "color": "#0F1419"}, "x": 0.5},
-        xaxis=dict(title="技能匹配度", range=[15, 105], gridcolor="#F2F3F3"),
-        yaxis=dict(title="意向契合度", range=[15, 105], gridcolor="#F2F3F3"),
-        legend=dict(orientation="h", yanchor="bottom", y=-0.24, xanchor="center", x=0.5),
-        height=320,
-        margin=dict(l=40, r=20, t=38, b=50),
+        title={"text": "岗位决策四象限（X: 能力胜任 × Y: 意愿契合）", "font": {"size": 14, "color": "#0F1419"}, "x": 0.5},
+        xaxis=dict(title="能力胜任度（分）", range=[15, 102], gridcolor="#F2F3F3"),
+        yaxis=dict(title="求职意愿契合度（分）", range=[15, 102], gridcolor="#F2F3F3"),
+        annotations=annotations,
+        legend=dict(orientation="h", yanchor="bottom", y=-0.28, xanchor="center", x=0.5),
+        height=350,
+        margin=dict(l=40, r=20, t=38, b=58),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font={"family": "-apple-system, Microsoft YaHei, sans-serif"},
@@ -542,30 +713,139 @@ def build_screening_scatter(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
     return fig
 
 
-def build_screening_bar(ranked_jobs: List[Dict[str, Any]]) -> go.Figure:
-    top = list(reversed(ranked_jobs[:10]))
-    color_map = {"gold": "#037F0C", "good": "#0972D3", "watch": "#B8860B", "reject": "#D91515"}
+def build_screening_bar(scored_jobs: List[Dict[str, Any]], has_resume: bool = True) -> go.Figure:
+    top = list(reversed(scored_jobs[:10]))
+    def _bar_color(j: Dict[str, Any]) -> str:
+        q = str(j.get("quadrant", ""))
+        if j.get("is_risk_flagged") or "排雷" in q:
+            return "#D91515"
+        if "黄金" in q or "高意愿" in q:
+            return "#037F0C"
+        if "梦想" in q:
+            return "#0972D3"
+        if "稳妥" in q:
+            return "#B8860B"
+        return "#8A95A5"
+
+    title_txt = "综合匹配分排行（Top 10）" if has_resume else "纯意愿契合度排行（Top 10）"
     fig = go.Figure(
         go.Bar(
-            x=[j["final_score"] for j in top],
-            y=[f"{j['company'][:6]}·{j['title'][:10]}" for j in top],
+            x=[j["composite_score"] for j in top],
+            y=[f"{_clean_company_name(j['company'])[:6]}·{j['title'][:10]}" for j in top],
             orientation="h",
-            marker_color=[color_map.get(j["tier_code"], "#0972D3") for j in top],
-            text=[f"{j['final_score']}分" for j in top],
+            marker_color=[_bar_color(j) for j in top],
+            text=[f"{j['composite_score']}分" for j in top],
             textposition="outside",
         )
     )
     fig.update_layout(
-        title={"text": "综合推荐分排行（Top 10）", "font": {"size": 14, "color": "#0F1419"}, "x": 0.5},
-        xaxis=dict(title="综合推荐分", range=[0, 108], gridcolor="#F2F3F3"),
+        title={"text": title_txt, "font": {"size": 14, "color": "#0F1419"}, "x": 0.5},
+        xaxis=dict(title="综合评分", range=[0, 108], gridcolor="#F2F3F3"),
         yaxis=dict(tickfont={"size": 11.5}),
-        height=320,
+        height=350,
         margin=dict(l=10, r=35, t=38, b=36),
         paper_bgcolor="#FFFFFF",
         plot_bgcolor="#FFFFFF",
         font={"family": "-apple-system, Microsoft YaHei, sans-serif"},
     )
     return fig
+
+
+def _quadrant_badge_class(quadrant: str) -> str:
+    if "排雷" in quadrant:
+        return "q-risk"
+    if "黄金" in quadrant or "高意愿" in quadrant:
+        return "q-gold"
+    if "梦想" in quadrant:
+        return "q-sprint"
+    if "稳妥" in quadrant:
+        return "q-safe"
+    return "q-hold"
+
+
+def _render_aws_job_card(
+    job: Dict[str, Any], rank_idx: int, show_violations: bool = False, key_prefix: str = "rank"
+) -> None:
+    q_label = str(job.get("quadrant", "待评估"))
+    q_cls = _quadrant_badge_class(q_label)
+    ability_val = job.get("ability_score")
+    ability_str = f"{ability_val} 分" if ability_val is not None else "纯意愿"
+
+    with st.container(border=True):
+        top_l, top_r = st.columns([3.5, 1.25])
+        with top_l:
+            st.markdown(
+                f"""
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                  <span style="background:#0F1419;color:#FFFFFF;padding:2px 8px;border-radius:4px;font-size:11.5px;font-weight:700;">TOP {rank_idx}</span>
+                  <span class="q-badge {q_cls}">{html.escape(q_label)}</span>
+                  <span style="font-size:15.5px;font-weight:700;color:#0F1419;">{html.escape(str(job.get('title', '')))}</span>
+                </div>
+                <div style="font-size:13.5px;color:#354150;margin-bottom:4px;">
+                  <b>{html.escape(str(job.get('company', '')))}</b>（{html.escape(str(job.get('company_type', '企业')))}） ·
+                  {html.escape(str(job.get('city', '')))}（{html.escape(str(job.get('work_mode', '线下坐班')))}） ·
+                  <b>{job.get('salary_min_k', 0)}-{job.get('salary_max_k', 0)}k × {job.get('salary_months', 14)}薪</b>
+                </div>
+                <div style="font-size:12.5px;color:#5F6B7A;">
+                  作息：{html.escape(str(job.get('schedule', '')))} |
+                  加班评级：<b>{html.escape(str(job.get('overtime_level', '')))}</b>（{job.get('overtime_score', 0)}分） |
+                  稳定性：<b>{html.escape(str(job.get('stability_level', '')))}</b>（{job.get('stability_score', 0)}分）
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+        with top_r:
+            score_color = "#D91515" if job.get("is_risk_flagged") else "#0972D3"
+            st.markdown(
+                f"""
+                <div style="background:#FAFAFA;border:1px solid #EAEDED;border-radius:8px;padding:8px 10px;text-align:center;">
+                  <div style="font-size:11px;color:#5F6B7A;">综合推荐分</div>
+                  <div style="font-size:24px;font-weight:700;color:{score_color};line-height:1.15;">{job.get('composite_score', 0)}</div>
+                  <div style="font-size:11px;color:#354150;margin-top:3px;">意愿 {job.get('preference_score', 0)} · 能力 {ability_str}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+        if job.get("risk_hits"):
+            st.error(f"🛑 触发排雷红线（已扣减 {job.get('risk_penalty', 0)} 分）：{'、'.join(job['risk_hits'])}")
+        if show_violations and job.get("violated_constraints"):
+            st.warning("⚠️ 折中提示（未完全满足硬约束）：" + "；".join(job["violated_constraints"]))
+
+        if job.get("ai_reason"):
+            st.caption(f"💡 顾问点评：{job['ai_reason']}")
+
+        dim_scores = job.get("preference_dimensions", {})
+        dim_text = " | ".join(f"{k}: **{v}**" for k, v in dim_scores.items())
+        st.caption(f"📊 5 维意愿分：{dim_text}")
+
+        with st.expander("查看隐性加班/稳定性推导依据、技能匹配与完整 JD", expanded=False):
+            for sig in job.get("jd_signals", []):
+                st.markdown(f"- 🔍 {sig}")
+            if job.get("matched_keywords") or job.get("missing_keywords"):
+                hit_html = "".join(f'<span class="kw-hit">✓ {html.escape(k)}</span>' for k in job.get("matched_keywords", [])[:10]) or "<span style='color:#687078'>暂无</span>"
+                miss_html = "".join(f'<span class="kw-miss">✕ {html.escape(k)}</span>' for k in job.get("missing_keywords", [])[:8]) or "<span style='color:#037F0C'>全部覆盖</span>"
+                st.markdown(
+                    f'<div style="font-size:12.5px;font-weight:700;color:#0F1419;margin-top:6px;">已命中关键词</div><div class="kw-wrap">{hit_html}</div>'
+                    f'<div style="font-size:12.5px;font-weight:700;color:#0F1419;">缺失关键词（去改简历可靶向补齐）</div><div class="kw-wrap">{miss_html}</div>',
+                    unsafe_allow_html=True,
+                )
+            st.text_area(
+                "岗位 JD 原文",
+                value=job.get("jd_text", ""),
+                height=120,
+                disabled=True,
+                key=f"{key_prefix}_jd_{job.get('job_id', rank_idx)}_{rank_idx}",
+            )
+
+        if st.button(
+            "设为目标并去改简历 →",
+            key=f"{key_prefix}_lock_{job.get('job_id', rank_idx)}_{rank_idx}",
+            type="primary" if rank_idx == 1 and not job.get("is_risk_flagged") else "secondary",
+            use_container_width=True,
+        ):
+            _lock_job_and_jump(job)
+            st.rerun()
 
 
 def render_speech_button(text: str, key_suffix: str) -> None:
@@ -742,6 +1022,7 @@ def page_overview(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: b
     st.write("")
 
     # 场景快捷切换按钮行（AWS 胶囊按钮风格）
+    sync_rev = int(st.session_state.get("form_sync_rev", 0))
     st.markdown('<div class="sec-title">快速载入场景或异常测试</div>', unsafe_allow_html=True)
     b1, b2, b3, b4 = st.columns([1.3, 1.3, 1.3, 1.1])
     if b1.button("AI / Python 校招示例", use_container_width=True):
@@ -751,6 +1032,8 @@ def page_overview(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: b
         st.session_state["target_role"] = sc["role"]
         st.session_state["resume_preview_png"] = None
         st.session_state["parse_method"] = "示例场景：AI / Python 校招"
+        st.session_state["selected_job_meta"] = None
+        st.session_state["form_sync_rev"] = sync_rev + 1
         st.rerun()
     if b2.button("产品经理校招示例", use_container_width=True):
         sc = SCENARIOS["互联网产品经理岗（校招）"]
@@ -759,11 +1042,14 @@ def page_overview(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: b
         st.session_state["target_role"] = sc["role"]
         st.session_state["resume_preview_png"] = None
         st.session_state["parse_method"] = "示例场景：互联网产品经理"
+        st.session_state["selected_job_meta"] = None
+        st.session_state["form_sync_rev"] = sync_rev + 1
         st.rerun()
     if b3.button("模拟异常：非简历图片", use_container_width=True):
         st.session_state["resume_text"] = "[非简历图片：视觉通道检测白底文档占比仅 8%，判定为风景图像]"
         st.session_state["resume_preview_png"] = None
         st.session_state["parse_method"] = "多模态异常鉴伪测试"
+        st.session_state["form_sync_rev"] = sync_rev + 1
         st.rerun()
     if b4.button("去海选岗位 →", type="primary", use_container_width=True):
         st.session_state["nav_page"] = "批量岗位海选"
@@ -781,16 +1067,21 @@ def page_overview(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: b
                 type=["pdf", "png", "jpg", "jpeg", "webp", "txt", "md"],
             )
             if uploaded is not None:
-                extracted, method, err, preview_png = parse_uploaded_file(
-                    uploaded.name, uploaded.getvalue(), workflow.llm
-                )
-                st.session_state["resume_preview_png"] = preview_png
-                if err:
-                    st.error(f"解析异常：{err}")
-                else:
-                    st.session_state["resume_text"] = extracted
-                    st.session_state["parse_method"] = method
-                    st.success(f"解析完成：{method}")
+                raw_bytes = uploaded.getvalue()
+                file_sig = f"{uploaded.name}:{len(raw_bytes)}"
+                if st.session_state.get("last_uploaded_sig") != file_sig:
+                    extracted, method, err, preview_png = parse_uploaded_file(
+                        uploaded.name, raw_bytes, workflow.llm
+                    )
+                    st.session_state["last_uploaded_sig"] = file_sig
+                    st.session_state["resume_preview_png"] = preview_png
+                    if err:
+                        st.error(f"解析异常：{err}")
+                    else:
+                        st.session_state["resume_text"] = extracted
+                        st.session_state["parse_method"] = method
+                        st.session_state["form_sync_rev"] = sync_rev + 1
+                        st.success(f"解析完成：{method}")
 
             if st.session_state.get("resume_preview_png"):
                 with st.expander("查看多模态文件渲染预览", expanded=False):
@@ -800,189 +1091,423 @@ def page_overview(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: b
                 f"简历正文（来源：{st.session_state['parse_method']}）",
                 value=st.session_state["resume_text"],
                 height=240,
+                key=f"overview_resume_area_{sync_rev}",
             )
 
     with col_r:
         with st.container(border=True):
             st.markdown("##### 目标岗位 JD")
             st.session_state["target_role"] = st.text_input(
-                "目标岗位名称", value=st.session_state["target_role"]
+                "目标岗位名称",
+                value=st.session_state["target_role"],
+                key=f"overview_role_input_{sync_rev}",
             )
             st.session_state["jd_text"] = st.text_area(
                 "岗位职责与任职要求",
                 value=st.session_state["jd_text"],
                 height=262,
+                key=f"overview_jd_area_{sync_rev}",
             )
 
 
 # ==================== 页面 2：批量岗位海选 ====================
 def page_batch_screening(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is_live: bool) -> None:
     render_page_header(
-        "批量岗位海选筛选（1 对多）",
-        "将个人简历与求职意向批量匹配多个候选岗位，自动排雷分级，一键锁定黄金目标岗位。",
+        "批量岗位海选与意愿选岗（第一部分）",
+        "支持 5 维求职意愿自定义权重、隐性加班/稳定性推断、高危排雷拦截与四象限决策，一键锁定跳转靶向冲刺。",
     )
     render_context_summary_card(kb, is_live)
 
-    with st.container(border=True):
-        st.markdown("##### 1. 个人求职意向与排雷红线")
-        p1, p2, p3 = st.columns([1.4, 1.0, 1.6])
-        pref_cities = p1.multiselect(
-            "期望工作城市",
-            ["不限", "北京", "上海", "深圳", "杭州", "广州", "成都", "南京", "远程"],
-            default=["北京", "上海", "杭州", "深圳"],
-        )
-        min_salary_k = p2.slider("最低期望月薪 (K)", 0, 40, 16, 1)
-        dir_keywords = p3.text_input("偏好方向关键词", value="AI, Agent, Python, RAG, 后端")
-        exclude_flags = st.multiselect(
-            "排雷红线（命中自动扣分预警）",
-            ["外包", "驻场", "大小周", "单休", "销售", "培训", "无底薪"],
-            default=["外包", "大小周", "单休", "培训", "销售"],
-        )
+    # 4 个意愿预设快捷胶囊
+    p_btns = st.columns(4)
+    if p_btns[0].button("⚖️ 均衡发展型", use_container_width=True):
+        st.session_state["pref_config"] = dict(PREF_PRESETS["balanced"])
+        st.session_state["pref_rev"] = int(st.session_state.get("pref_rev", 0)) + 1
+        st.rerun()
+    if p_btns[1].button("💰 高薪冲刺型", use_container_width=True):
+        st.session_state["pref_config"] = dict(PREF_PRESETS["high_salary"])
+        st.session_state["pref_rev"] = int(st.session_state.get("pref_rev", 0)) + 1
+        st.rerun()
+    if p_btns[2].button("🏡 稳定 WLB 型", use_container_width=True):
+        st.session_state["pref_config"] = dict(PREF_PRESETS["stable_wlb"])
+        st.session_state["pref_rev"] = int(st.session_state.get("pref_rev", 0)) + 1
+        st.rerun()
+    if p_btns[3].button("🛑 模拟冲突：苛刻意愿", use_container_width=True):
+        st.session_state["pref_config"] = dict(PREF_PRESETS["conflict"])
+        st.session_state["pref_rev"] = int(st.session_state.get("pref_rev", 0)) + 1
+        st.rerun()
 
     st.write("")
+    loaded_jobs: List[Dict[str, Any]] = st.session_state.get("batch_jobs", [])
+    all_cities = sorted({str(j.get("city", "")).strip() for j in loaded_jobs if j.get("city")}) or ["北京", "上海", "深圳", "杭州", "南京", "苏州", "成都"]
+    all_comp_types = sorted({str(j.get("company_type", "")).strip() for j in loaded_jobs if j.get("company_type")}) or ["国企/央企", "银行/金融科技", "外企研发中心", "上市行业软件", "互联网大厂", "AI 独角兽", "创业公司"]
+    all_role_cats = sorted({str(j.get("role_category", "")).strip() for j in loaded_jobs if j.get("role_category")})
 
-    with st.container(border=True):
-        st.markdown("##### 2. 导入候选岗位池")
-        i1, i2 = st.columns([2.4, 1.2])
-        jobs_file = i1.file_uploader(
-            "上传 CSV 岗位表或分段 TXT",
-            type=["csv", "txt", "md"],
-            key="batch_jobs_uploader",
-        )
-        if jobs_file is not None:
-            parsed_jobs, j_err = parse_jobs_upload(jobs_file.name, jobs_file.getvalue())
-            if j_err:
-                st.error(j_err)
-            else:
-                st.session_state["batch_jobs"] = parsed_jobs
-                st.success(f"已从 `{jobs_file.name}` 导入 {len(parsed_jobs)} 个岗位。")
+    pref_cfg = st.session_state.get("pref_config", PREF_PRESETS["balanced"])
+    prev = int(st.session_state.get("pref_rev", 0))
 
-        i2.write("")
-        i2.write("")
-        if i2.button("一键加载 10 个示例岗位", use_container_width=True):
+    cfg_l, cfg_r = st.columns(2, gap="large")
+    with cfg_l:
+        with st.container(border=True):
+            st.markdown("##### 1. 硬性底线约束 & 排雷红线")
+            default_cities = [c for c in pref_cfg.get("preferred_cities", []) if c in all_cities]
+            preferred_cities = st.multiselect(
+                "期望工作城市（留空表示不限城市）",
+                options=all_cities,
+                default=default_cities,
+                key=f"bs_cities_{prev}",
+            )
+            sc1, sc2 = st.columns(2)
+            min_salary_k = sc1.slider(
+                "最低可接受月薪上限 (K)",
+                0, 40, int(pref_cfg.get("min_salary_k", 14)), 2,
+                key=f"bs_min_sal_{prev}",
+            )
+            expected_salary_k = sc2.slider(
+                "理想目标月薪 (K)",
+                10, 45, int(pref_cfg.get("expected_salary_k", 26)), 2,
+                key=f"bs_exp_sal_{prev}",
+            )
+            tol_options = ["不限", "拒绝高强度加班", "仅接受几乎不加班/准点双休"]
+            cur_tol = pref_cfg.get("max_overtime_tolerance", "不限")
+            tol_idx = tol_options.index(cur_tol) if cur_tol in tol_options else 0
+            max_overtime_tolerance = st.radio(
+                "加班容忍度底线",
+                options=tol_options,
+                index=tol_idx,
+                horizontal=True,
+                key=f"bs_tol_{prev}",
+            )
+            default_comps = [c for c in pref_cfg.get("company_types", []) if c in all_comp_types]
+            company_types = st.multiselect(
+                "偏好企业性质（留空表示不限）",
+                options=all_comp_types,
+                default=default_comps,
+                key=f"bs_comp_{prev}",
+            )
+            role_categories = st.multiselect(
+                "目标岗位方向（留空表示全方向对比）",
+                options=all_role_cats,
+                default=[r for r in pref_cfg.get("role_categories", []) if r in all_role_cats],
+                key=f"bs_role_{prev}",
+            )
+            exclude_options = ["外包", "驻场", "大小周", "单休", "培训", "销售", "无底薪"]
+            exclude_flags = st.multiselect(
+                "排雷红线（命中自动扣分并标红）",
+                options=exclude_options,
+                default=[f for f in pref_cfg.get("exclude_flags", ["外包", "驻场", "大小周", "单休", "培训", "销售"]) if f in exclude_options],
+                key=f"bs_flags_{prev}",
+            )
+
+    with cfg_r:
+        with st.container(border=True):
+            st.markdown("##### 2. 五维求职意愿权重 & 能力配比")
+            w_salary = st.slider("💰 薪资待遇权重", 0, 100, int(pref_cfg.get("w_salary", 25)), key=f"bs_wsal_{prev}")
+            w_city = st.slider("📍 工作地点权重", 0, 100, int(pref_cfg.get("w_city", 15)), key=f"bs_wcity_{prev}")
+            w_stability = st.slider("🛡️ 平台稳定性权重", 0, 100, int(pref_cfg.get("w_stability", 20)), key=f"bs_wstab_{prev}")
+            w_wlb = st.slider("🕒 工作时间与少加班（WLB）权重", 0, 100, int(pref_cfg.get("w_wlb", 25)), key=f"bs_wwlb_{prev}")
+            w_growth = st.slider("🚀 成长空间与履历含金量权重", 0, 100, int(pref_cfg.get("w_growth", 15)), key=f"bs_wgrow_{prev}")
+
+            w_sum = max(1, w_salary + w_city + w_stability + w_wlb + w_growth)
+            st.caption(
+                f"当前权重占比：薪资 `{int(round(w_salary/w_sum*100))}%` · 地点 `{int(round(w_city/w_sum*100))}%` · "
+                f"稳定性 `{int(round(w_stability/w_sum*100))}%` · WLB `{int(round(w_wlb/w_sum*100))}%` · 成长 `{int(round(w_growth/w_sum*100))}%`"
+            )
+            ability_pct = st.slider(
+                "综合排序中「简历能力胜任度」占比 (%)",
+                0, 80, int(round(float(pref_cfg.get("ability_weight", 0.40)) * 100)), 5,
+                help="默认 40% 简历能力 + 60% 求职意愿；设为 0% 则纯按意愿排序。",
+                key=f"bs_wabil_{prev}",
+            )
+
+    current_prefs = {
+        "preferred_cities": preferred_cities,
+        "min_salary_k": min_salary_k,
+        "expected_salary_k": expected_salary_k,
+        "max_overtime_tolerance": max_overtime_tolerance,
+        "company_types": company_types,
+        "role_categories": role_categories,
+        "exclude_flags": exclude_flags,
+        "w_salary": w_salary,
+        "w_city": w_city,
+        "w_stability": w_stability,
+        "w_wlb": w_wlb,
+        "w_growth": w_growth,
+        "ability_weight": ability_pct / 100.0,
+    }
+    st.session_state["pref_config"] = current_prefs
+
+    with st.expander(f"3. 候选岗位池管理（当前共 {len(loaded_jobs)} 个岗位 · 支持切换 22 岗 / 10 岗示例、CSV 导入与粘贴）", expanded=False):
+        sw_c1, sw_c2, sw_c3 = st.columns(3)
+        if sw_c1.button("加载 22 岗融合演示池（推荐）", use_container_width=True):
+            st.session_state["batch_jobs"] = load_demo_jobs()
+            st.session_state["batch_screen_result"] = None
+            st.success("已恢复 22 个多元校招岗位（含 2 个排雷测试岗）。")
+            st.rerun()
+        if sw_c2.button("加载 10 岗精简示例 CSV", use_container_width=True):
             sample_csv = BASE_DIR / "samples" / "示例岗位池_10个校招岗位.csv"
             parsed_jobs, j_err = parse_jobs_upload(sample_csv.name, sample_csv.read_bytes())
             if not j_err:
                 st.session_state["batch_jobs"] = parsed_jobs
-                st.success(f"已载入 {len(parsed_jobs)} 个校招测试岗位池。")
+                st.session_state["batch_screen_result"] = None
+                st.success(f"已载入 {len(parsed_jobs)} 个示例岗位。")
+                st.rerun()
+        sw_c3.download_button(
+            "下载标准导入 CSV 模板",
+            data=generate_csv_template().encode("utf-8"),
+            file_name="JobPilot_岗位导入模板.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
 
-        with st.expander("或手动粘贴多段岗位文本（用 --- 分隔）", expanded=False):
-            raw_paste = st.text_area("粘贴岗位信息（首行：公司 | 岗位 | 城市 | 薪资）", height=120)
-            if st.button("解析粘贴文本"):
+        if loaded_jobs:
+            st.dataframe(
+                pd.DataFrame(
+                    [
+                        {
+                            "编号": j.get("job_id"),
+                            "公司": j.get("company"),
+                            "岗位名称": j.get("title"),
+                            "性质": j.get("company_type", "企业"),
+                            "城市": j.get("city"),
+                            "薪资": f"{j.get('salary_min_k', 0)}-{j.get('salary_max_k', 0)}k×{j.get('salary_months', 14)}",
+                            "加班评级": j.get("overtime_level", ""),
+                            "稳定性": j.get("stability_level", ""),
+                        }
+                        for j in loaded_jobs
+                    ]
+                ),
+                use_container_width=True,
+                hide_index=True,
+                height=210,
+            )
+
+        up_c1, up_c2 = st.columns(2, gap="large")
+        with up_c1:
+            jobs_file = st.file_uploader(
+                "上传自定义 CSV 岗位表或分段 TXT",
+                type=["csv", "txt", "md"],
+                key="batch_jobs_uploader",
+            )
+            if jobs_file is not None:
+                parsed_jobs, j_err = parse_jobs_upload(jobs_file.name, jobs_file.getvalue())
+                if j_err:
+                    st.error(j_err)
+                else:
+                    st.info(f"已解析 `{jobs_file.name}` 中 **{len(parsed_jobs)}** 个岗位：")
+                    ib1, ib2 = st.columns(2)
+                    if ib1.button("➕ 追加到当前岗位池", use_container_width=True):
+                        st.session_state["batch_jobs"] = loaded_jobs + parsed_jobs
+                        st.session_state["batch_screen_result"] = None
+                        st.rerun()
+                    if ib2.button("🔄 替换当前岗位池", use_container_width=True):
+                        st.session_state["batch_jobs"] = parsed_jobs
+                        st.session_state["batch_screen_result"] = None
+                        st.rerun()
+
+        with up_c2:
+            raw_paste = st.text_area("或粘贴多段岗位文本（用 --- 分隔，首行：公司 | 岗位 | 城市 | 薪资）", height=105)
+            if st.button("解析粘贴文本并替换岗位池", use_container_width=True):
                 parsed_jobs, j_err = parse_jobs_text(raw_paste)
                 if j_err:
                     st.error(j_err)
                 else:
                     st.session_state["batch_jobs"] = parsed_jobs
+                    st.session_state["batch_screen_result"] = None
                     st.success(f"已解析 {len(parsed_jobs)} 个岗位。")
-
-        loaded_jobs = st.session_state.get("batch_jobs", [])
-        if loaded_jobs:
-            st.caption(f"当前已就绪：**{len(loaded_jobs)} 个候选岗位**")
+                    st.rerun()
 
     st.write("")
     if st.button("开始批量岗位智能海选", type="primary"):
         if not st.session_state.get("batch_jobs"):
-            st.warning("请先上传岗位文件，或点击上方「一键加载 10 个示例岗位」。")
-        else:
+            st.warning("当前岗位池为空，请先在上方「3. 候选岗位池管理」加载演示岗位或导入自定义岗位。")
+        elif "[非简历图片" in st.session_state.get("resume_text", ""):
             val = workflow.validate_inputs(
                 st.session_state["resume_text"], st.session_state["jd_text"], require_jd=False
             )
-            if not val.valid:
-                record_telemetry(val.traces)
-                st.session_state["batch_screen_result"] = None
-                st.error(f"触发异常拦截分支 [{val.error_type}]：{val.message}")
-            else:
-                prefs = {
-                    "cities": pref_cities,
-                    "min_salary_k": min_salary_k,
-                    "direction_keywords": dir_keywords,
-                    "exclude_flags": exclude_flags,
-                }
-                with st.status("MCP 循环批处理引擎正在筛选岗位...", expanded=True) as status:
-                    st.write(f"正在循环遍历 {len(st.session_state['batch_jobs'])} 个岗位执行多维算分与排雷...")
-                    s_res = workflow.run_batch_job_screening(
-                        st.session_state["resume_text"], st.session_state["batch_jobs"], prefs
-                    )
-                    status.update(label="批量岗位海选筛选已完成", state="complete")
-                record_telemetry(val.traces + s_res["traces"], s_res["mcp_logs"])
-                st.session_state["batch_screen_result"] = s_res
-                st.rerun()
+            record_telemetry(val.traces)
+            st.session_state["batch_screen_result"] = None
+            st.error(f"触发异常拦截分支 [{val.error_type}]：{val.message}")
+        else:
+            with st.status("MCP 循环批处理引擎正在筛选岗位...", expanded=True) as status:
+                st.write(f"正在循环遍历 {len(st.session_state['batch_jobs'])} 个岗位执行硬过滤、5 维意愿打分与排雷...")
+                s_res = workflow.run_batch_job_screening(
+                    st.session_state["resume_text"], st.session_state["batch_jobs"], current_prefs
+                )
+                status.update(label="批量岗位海选与四象限评估已完成", state="complete")
+            record_telemetry(s_res["traces"], s_res["mcp_logs"])
+            st.session_state["batch_screen_result"] = s_res
+            st.session_state["job_rank_page"] = 1
+            st.rerun()
 
     s_res = st.session_state.get("batch_screen_result")
-    if s_res:
-        st.divider()
-        sm = s_res["summary"]
-        ranked = s_res["ranked_jobs"]
+    if not s_res:
+        return
 
-        k1, k2, k3, k4 = st.columns(4)
-        k1.metric("黄金必投", f"{sm['gold']} 个")
-        k2.metric("冲刺可投", f"{sm['good']} 个")
-        k3.metric("谨慎观望", f"{sm['watch']} 个")
-        k4.metric("建议淘汰 / 避雷", f"{sm['reject']} 个")
+    st.divider()
+    ranking = s_res["ranking"]
+    q_counts = ranking["quadrant_counts"]
+
+    if not ranking["has_resume"]:
+        st.info("当前未检测到完整简历文本，本次已自动降级为 **100% 纯意愿打分模式**；补充简历后即可解锁四象限散点图。")
+
+    if ranking["zero_match"]:
+        st.error(
+            f"🛑 **触发意愿冲突异常处理分支**：在全部 **{ranking['total_jobs']}** 个岗位中，同时满足当前所有硬性底线的岗位为 **0 个**。"
+        )
+        b_col, s_col = st.columns(2, gap="large")
+        with b_col:
+            with st.container(border=True):
+                st.markdown("##### 📊 各硬约束淘汰统计")
+                for k, cnt in ranking["bottlenecks"].items():
+                    if cnt > 0:
+                        st.markdown(f"- **{k}**：淘汰了 `{cnt}` 个岗位")
+        with s_col:
+            with st.container(border=True):
+                st.markdown("##### 💡 Pareto 冲突放宽建议")
+                for tip in ranking["relaxation_suggestions"]:
+                    st.markdown(f"- {tip}")
 
         st.markdown(
-            f'<div class="aws-notice"><b>海选决策顾问总评</b><br/>{s_res["executive_summary"]}</div>',
+            f'<div class="aws-notice"><b>海选决策顾问冲突诊断</b><br/>{s_res["executive_summary"]}</div>',
             unsafe_allow_html=True,
         )
+        st.markdown('<div class="sec-title">折中备选推荐（Top 3 最接近您意愿的岗位）</div>', unsafe_allow_html=True)
+        for idx, job in enumerate(ranking["relaxed_candidates"], start=1):
+            _render_aws_job_card(job, idx, show_violations=True, key_prefix="relaxed")
+        return
 
-        g1, g2 = st.columns(2, gap="medium")
-        with g1:
-            with st.container(border=True):
-                st.plotly_chart(build_screening_scatter(ranked), use_container_width=True)
-        with g2:
-            with st.container(border=True):
-                st.plotly_chart(build_screening_bar(ranked), use_container_width=True)
+    scored_jobs = ranking["scored_jobs"]
+    k1, k2, k3, k4, k5 = st.columns(5)
+    k1.metric("通过硬筛选", f"{ranking['passed_count']} / {ranking['total_jobs']}")
+    k2.metric("🌟 黄金首选", f"{q_counts.get('🌟 黄金首选岗', 0)} 岗")
+    k3.metric("🚀 梦想冲刺", f"{q_counts.get('🚀 梦想冲刺岗', 0)} 岗")
+    k4.metric("🛡️ 稳妥保底", f"{q_counts.get('🛡️ 稳妥保底岗', 0)} 岗")
+    k5.metric("🛑 排雷拦截", f"{ranking.get('risk_count', 0)} 岗")
 
-        st.markdown('<div class="sec-title">分级推荐明细表</div>', unsafe_allow_html=True)
-        df_rank = pd.DataFrame(
-            [
-                {
-                    "分级": j["tier"],
-                    "综合分": j["final_score"],
-                    "公司": j["company"],
-                    "岗位名称": j["title"],
-                    "城市": j["city"],
-                    "薪资": j["salary"],
-                    "技能分": j["skill_score"],
-                    "意向分": j["intent_score"],
-                    "排雷预警": "、".join(j["risk_hits"]) if j["risk_hits"] else "无",
-                    "AI 推荐 / 劝退理由": j.get("ai_reason", ""),
-                }
-                for j in ranked
-            ]
-        )
-        st.dataframe(df_rank, use_container_width=True, hide_index=True)
+    tips_md = "\n".join(f"- {t}" for t in s_res.get("decision_tips", []))
+    alerts_md = "\n".join(f"- {a}" for a in s_res.get("risk_alerts", []))
+    st.markdown(
+        f'<div class="aws-notice"><b>海选决策顾问总评</b><br/>{s_res["executive_summary"]}</div>',
+        unsafe_allow_html=True,
+    )
+    with st.expander("展开顾问策略建议、避坑提醒与 RAG 引用证据", expanded=False):
+        ad_l, ad_r = st.columns(2)
+        with ad_l:
+            st.markdown("**🎯 投递优先级建议**")
+            st.markdown(tips_md)
+        with ad_r:
+            st.markdown("**⚠️ 隐性风险与谈薪提醒**")
+            st.markdown(alerts_md)
+        for hit in s_res.get("rag_hits", []):
+            st.caption(f"📚 `{hit.chunk.chunk_id}` · {hit.chunk.title}（余弦相似度 `{hit.score}`）：{hit.chunk.content[:220]}...")
 
-        st.write("")
+    thresholds = ranking.get("thresholds", {"preference": 72, "ability": 60})
+    g1, g2 = st.columns(2, gap="medium")
+    with g1:
         with st.container(border=True):
-            st.markdown("##### 全站联动：锁定目标岗位")
-            options = [
-                f"{j['tier']} | {j['final_score']}分 | {j['company']} - {j['title']} ({j['city']} · {j['salary']})"
-                for j in ranked
-            ]
-            lk1, lk2, lk3 = st.columns([3.0, 1.4, 1.1])
-            chosen_label = lk1.selectbox("选择目标岗位", options, label_visibility="collapsed")
-            chosen_job = ranked[options.index(chosen_label)]
-
-            if lk2.button("设为目标并去改简历", type="primary", use_container_width=True):
-                st.session_state["target_role"] = f"{chosen_job['company']} · {chosen_job['title']}"
-                st.session_state["jd_text"] = (
-                    f"公司名称：{chosen_job['company']}\n岗位名称：{chosen_job['title']}\n"
-                    f"工作城市：{chosen_job['city']} | 薪资范围：{chosen_job['salary']}\n"
-                    f"岗位职责与要求：\n{chosen_job['jd']}"
+            if ranking["has_resume"]:
+                st.plotly_chart(
+                    build_screening_scatter(
+                        scored_jobs,
+                        pref_threshold=int(thresholds.get("preference", 72)),
+                        ability_threshold=int(thresholds.get("ability", 60)),
+                    ),
+                    use_container_width=True,
                 )
-                st.session_state["company_input_val"] = chosen_job["company"]
-                st.session_state["nav_page"] = "简历诊断与重构"
-                st.rerun()
+            else:
+                st.info("补充完整简历后，此处将显示「能力胜任 × 意愿契合」四象限决策图。")
+    with g2:
+        with st.container(border=True):
+            st.plotly_chart(build_screening_bar(scored_jobs, has_resume=ranking["has_resume"]), use_container_width=True)
 
-            lk3.download_button(
-                "导出 CSV",
-                data=df_rank.to_csv(index=False).encode("utf-8-sig"),
-                file_name="JobPilot_岗位海选结果.csv",
-                mime="text/csv",
-                use_container_width=True,
-            )
+    # ---------- 5 条一页分页排行榜 + 导出 CSV ----------
+    st.markdown('<div class="sec-title">岗位匹配度排行（每页 5 条 · 点击即可一键锁定并去改简历）</div>', unsafe_allow_html=True)
+    export_df = pd.DataFrame(
+        [
+            {
+                "象限分级": j["quadrant"],
+                "综合推荐分": j["composite_score"],
+                "意愿契合分": j["preference_score"],
+                "能力胜任分": j.get("ability_score") if j.get("ability_score") is not None else "-",
+                "公司": j["company"],
+                "企业性质": j.get("company_type", ""),
+                "岗位名称": j["title"],
+                "城市": j["city"],
+                "薪资": f"{j.get('salary_min_k', 0)}-{j.get('salary_max_k', 0)}k×{j.get('salary_months', 14)}",
+                "加班评级": j.get("overtime_level", ""),
+                "稳定性": j.get("stability_level", ""),
+                "排雷预警": "、".join(j.get("risk_hits", [])) or "无",
+                "AI 推荐 / 劝退理由": j.get("ai_reason", ""),
+            }
+            for j in scored_jobs
+        ]
+    )
+
+    sc_l, sc_m, sc_r = st.columns([1.6, 1.5, 1.0])
+    sort_by = sc_l.selectbox(
+        "排序方式",
+        ["综合匹配分（推荐）", "意愿契合度优先", "简历能力胜任度优先", "薪资上限由高到低"],
+        key="aws_job_sort",
+    )
+    quad_options = ["全部象限"] + [
+        q for q in ("🌟 黄金首选岗", "🚀 梦想冲刺岗", "🛡️ 稳妥保底岗", "⚠️ 建议暂缓", "🛑 高危排雷")
+        if any(j.get("quadrant") == q for j in scored_jobs)
+    ]
+    quad_filter = sc_m.selectbox("按象限 / 排雷筛选", quad_options, key="aws_job_quad")
+    sc_r.write("")
+    sc_r.write("")
+    sc_r.download_button(
+        "导出海选 CSV",
+        data=export_df.to_csv(index=False).encode("utf-8-sig"),
+        file_name="JobPilot_岗位海选结果.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+
+    sorted_list = list(scored_jobs)
+    if sort_by == "意愿契合度优先":
+        sorted_list.sort(key=lambda x: (not x.get("is_risk_flagged"), x["preference_score"], x["composite_score"]), reverse=True)
+    elif sort_by == "简历能力胜任度优先":
+        sorted_list.sort(key=lambda x: (not x.get("is_risk_flagged"), x.get("ability_score") or 0, x["composite_score"]), reverse=True)
+    elif sort_by == "薪资上限由高到低":
+        sorted_list.sort(key=lambda x: (x.get("salary_max_k", 0), x["composite_score"]), reverse=True)
+
+    filtered_list = [j for j in sorted_list if quad_filter == "全部象限" or j.get("quadrant") == quad_filter]
+
+    page_size = 5
+    total_filtered = len(filtered_list)
+    total_pages = max(1, (total_filtered + page_size - 1) // page_size)
+    top_id = scored_jobs[0].get("job_id", "") if scored_jobs else ""
+    rank_sig = f"{len(scored_jobs)}:{sort_by}:{quad_filter}:{top_id}"
+    if st.session_state.get("job_rank_last_sig") != rank_sig:
+        st.session_state["job_rank_page"] = 1
+        st.session_state["job_rank_last_sig"] = rank_sig
+
+    cur_page = max(1, min(total_pages, int(st.session_state.get("job_rank_page", 1))))
+    st.session_state["job_rank_page"] = cur_page
+    start_idx = (cur_page - 1) * page_size
+    end_idx = min(total_filtered, start_idx + page_size)
+
+    for offset, job in enumerate(filtered_list[start_idx:end_idx]):
+        _render_aws_job_card(job, start_idx + offset + 1, show_violations=False, key_prefix="passed")
+
+    if total_pages > 1:
+        pg_l, pg_m, pg_r = st.columns([1, 2, 1])
+        if pg_l.button("⬅️ 上一页", disabled=(cur_page <= 1), use_container_width=True, key="aws_page_prev"):
+            st.session_state["job_rank_page"] = cur_page - 1
+            st.rerun()
+        pg_m.markdown(
+            f"<div style='text-align:center;padding-top:8px;font-size:13.5px;color:#354150;'>"
+            f"第 <b>{cur_page}</b> / <b>{total_pages}</b> 页（显示第 {start_idx + 1}~{end_idx} 条，共 {total_filtered} 个岗位）"
+            f"</div>",
+            unsafe_allow_html=True,
+        )
+        if pg_r.button("下一页 ➡️", disabled=(cur_page >= total_pages), use_container_width=True, key="aws_page_next"):
+            st.session_state["job_rank_page"] = cur_page + 1
+            st.rerun()
+    else:
+        st.caption(f"共 {total_filtered} 个岗位（当前已全部展示）")
 
 
 # ==================== 页面 3：简历诊断与重构 ====================
@@ -992,6 +1517,14 @@ def page_resume_diagnosis(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is
         "基于 Python 量化算分、本地向量 RAG 与子智能体 A，输出对比雷达图、STAR 改写与正式 A4 中文 PDF。",
     )
     render_context_summary_card(kb, is_live)
+
+    locked_meta = st.session_state.get("selected_job_meta")
+    if locked_meta:
+        st.markdown(
+            f'<div class="aws-notice"><b>🔗 已锁定来自海选的优选岗位</b>：{html.escape(str(locked_meta["company"]))} · {html.escape(str(locked_meta["title"]))}'
+            f'（{html.escape(str(locked_meta["city"]))} | {html.escape(str(locked_meta["salary_range"]))} | 加班：{html.escape(str(locked_meta["overtime_level"]))} | 稳定性：{html.escape(str(locked_meta["stability_level"]))}）</div>',
+            unsafe_allow_html=True,
+        )
 
     c_btn1, c_btn2, _ = st.columns([1.4, 1.2, 2.4])
     if c_btn1.button("启动靶向诊断与重构", type="primary", use_container_width=True):
@@ -1130,11 +1663,21 @@ def page_company_research(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is
     )
     render_context_summary_card(kb, is_live)
 
+    locked_meta = st.session_state.get("selected_job_meta")
+    if locked_meta:
+        st.markdown(
+            f'<div class="aws-notice"><b>🔗 已自动预填锁定企业</b>：{html.escape(str(locked_meta["clean_company"]))}'
+            f'（海选阶段信号：加班「{html.escape(str(locked_meta["overtime_level"]))}」、稳定性「{html.escape(str(locked_meta["stability_level"]))}」，可进一步结合实时联网核验口碑）</div>',
+            unsafe_allow_html=True,
+        )
+
+    sync_rev = int(st.session_state.get("form_sync_rev", 0))
     with st.container(border=True):
         q_cols = st.columns([1, 1, 1, 1, 3])
         for idx, cname in enumerate(["字节跳动", "腾讯", "阿里巴巴", "华为"]):
             if q_cols[idx].button(cname, use_container_width=True):
                 st.session_state["company_input_val"] = cname
+                st.session_state["form_sync_rev"] = sync_rev + 1
                 st.rerun()
 
         c1, c2 = st.columns([3.6, 1.3])
@@ -1142,7 +1685,9 @@ def page_company_research(workflow: JobPilotWorkflow, kb: LocalKnowledgeBase, is
             "目标企业名称",
             value=st.session_state.get("company_input_val", "字节跳动"),
             placeholder="输入目标公司全称或简称...",
+            key=f"aws_company_input_{sync_rev}",
         )
+        st.session_state["company_input_val"] = company_name
         c2.write("")
         c2.write("")
         if c2.button("启动实时背调", type="primary", use_container_width=True):

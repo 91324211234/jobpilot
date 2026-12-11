@@ -72,7 +72,14 @@ class JobPilotWorkflow:
 
         # 规则兜底路由
         low = text.lower()
-        if any(k in low for k in ("筛选", "海选", "挑工作", "选岗位", "多个岗位", "批量", "对比岗位")):
+        if any(
+            k in low
+            for k in (
+                "筛选", "海选", "挑工作", "选岗位", "选岗", "筛岗", "推荐岗位",
+                "意愿", "工作时间", "稳定性", "多个岗位", "批量", "对比岗位",
+                "适合的工作", "岗位里",
+            )
+        ) or ("薪资" in low and "地点" in low):
             return {"intent": "screen", "label": "批量岗位智能筛选（海选看板）", "confidence": 0.94, "company_name": ""}
         if any(k in low for k in ("面试", "押题", "追问", "面试官", "面经")):
             return {"intent": "interview", "label": "靶向多轮模拟面试", "confidence": 0.92, "company_name": ""}
@@ -573,45 +580,52 @@ class JobPilotWorkflow:
     def run_batch_job_screening(
         self,
         resume_text: str,
-        jobs: List[Dict[str, str]],
+        jobs: List[Dict[str, Any]],
         preferences: Dict[str, Any],
     ) -> Dict[str, Any]:
         """
-        子智能体 E：批量岗位海选与投递决策顾问（1 份简历 + 求职意向 vs N 个岗位）。
-        通过循环批处理 MCP 工具 + RAG 避坑知识库 + DeepSeek 战略点评，输出分级推荐榜单。
+        子智能体 E：批量岗位海选与多维意愿决策顾问（1 份简历 + 5 维求职意愿 + 排雷红线 vs N 个岗位）。
         """
         traces: List[TraceStep] = [
             TraceStep(
                 node="意图路由节点",
-                tech_tag="意图识别 + 工作流编排",
+                tech_tag="意图识别 + 双阶段工作流编排",
                 status="success",
-                detail=f"路由至「子智能体 E：批量岗位海选顾问」（本次共导入 {len(jobs)} 个候选岗位）。",
+                detail=f"路由至「子智能体 E：批量岗位海选顾问」（共载入 {len(jobs)} 个候选岗位）。",
             )
         ]
 
-        # 1. MCP 调用循环批处理算分与排雷引擎
-        batch_res = self.mcp.call_tool(
+        # 1. MCP 调用融合批处理算分与排雷引擎
+        ranking_res = self.mcp.call_tool(
             "batch_screen_jobs",
             {"resume_text": resume_text, "jobs": jobs, "preferences": preferences},
         )
-        ranked = batch_res["ranked_jobs"]
-        summary = batch_res["summary"]
         traces.append(
             TraceStep(
-                node=f"MCP · 循环批处理筛选引擎（共 {summary['total']} 次循环）",
+                node=f"MCP · 循环批处理筛选引擎（共 {ranking_res['total_jobs']} 次循环）",
                 tech_tag="循环节点 + Python 代码模块 + MCP",
                 status="success",
                 detail=(
-                    f"完成全量多维打分与排雷：黄金必投 {summary['gold']} 个 · 冲刺可投 {summary['good']} 个 · "
-                    f"谨慎观望 {summary['watch']} 个 · 建议淘汰 {summary['reject']} 个。"
+                    f"完成硬约束过滤、5 维意愿加权与能力算分：通过 {ranking_res['passed_count']} 岗"
+                    f"（含排雷拦截 {ranking_res['risk_count']} 岗，简历联动：{'是' if ranking_res['has_resume'] else '纯意愿模式'}）。"
                 ),
             )
         )
 
+        if ranking_res["zero_match"]:
+            traces.append(
+                TraceStep(
+                    node="意愿冲突守卫节点",
+                    tech_tag="条件逻辑判断 + Pareto 冲突降级",
+                    status="blocked",
+                    detail="当前硬性求职意愿相互冲突导致 0 岗位命中，已自动生成 Pareto 放宽建议与 Top 3 折中推荐。",
+                )
+            )
+
         # 2. MCP 调用 RAG 检索避坑指南
         rag_hits: List[RetrievedChunk] = self.mcp.call_tool(
             "query_career_rag",
-            {"query": "求职避雷 培训贷 薪资结构 岗位选择 试用期", "top_k": 2},
+            {"query": "求职避雷 培训贷 薪资结构 加班 稳定性 选岗决策 试用期", "top_k": 2},
         )
         rag_context = "\n\n".join(f"[{h.chunk.title}]\n{h.chunk.content}" for h in rag_hits)
         traces.append(
@@ -619,53 +633,64 @@ class JobPilotWorkflow:
                 node="MCP · 避坑知识库 RAG",
                 tech_tag="知识库 + RAG",
                 status="success",
-                detail=f"召回 {len(rag_hits)} 条岗位风险与选岗决策规范。",
+                detail=f"召回 {len(rag_hits)} 条薪资结构、加班风险与选岗决策规范。",
             )
         )
 
-        # 3. 子智能体 E 生成高管级筛选策略与逐岗一句话点评
-        ai_advice = self._demo_batch_advice(ranked, summary)
-        if self.llm.is_live:
+        # 3. 子智能体 E 生成策略总评、投递建议、避坑提醒与逐岗理由
+        ai_advice = self._demo_batch_advice(ranking_res, preferences)
+        candidates = ranking_res["scored_jobs"][:12] or ranking_res["relaxed_candidates"][:3]
+
+        if self.llm.is_live and candidates:
             compact_jobs = [
                 {
-                    "id": j["id"],
+                    "job_id": j["job_id"],
                     "company": j["company"],
                     "title": j["title"],
                     "city": j["city"],
-                    "salary": j["salary"],
-                    "final_score": j["final_score"],
-                    "skill_score": j["skill_score"],
-                    "intent_score": j["intent_score"],
-                    "tier": j["tier"],
+                    "salary": f"{j.get('salary_min_k', 0)}-{j.get('salary_max_k', 0)}k",
+                    "composite_score": j["composite_score"],
+                    "preference_score": j["preference_score"],
+                    "ability_score": j["ability_score"],
+                    "overtime_level": j.get("overtime_level", ""),
+                    "stability_level": j.get("stability_level", ""),
+                    "quadrant": j["quadrant"],
                     "risk_hits": j["risk_hits"],
                     "missing_keywords": j["missing_keywords"][:3],
                 }
-                for j in ranked[:12]
+                for j in candidates
             ]
             system_prompt = (
-                "你是「资深求职海选与投递决策顾问」。请根据批量筛选算分结果、求职者意向和避坑知识库，"
-                "给出客观、犀利的投递优先级策略。严格输出合法 JSON 对象：\n"
+                "你是「资深求职海选与意愿决策顾问（子智能体 E）」。请根据 5 维求职意愿权重、四象限算分结果与避坑知识库，"
+                "给出客观犀利的投递优先级策略与逐岗推荐/劝退理由。严格输出合法 JSON 对象：\n"
                 "{\n"
-                '  "executive_summary": "120字以内的整体投递策略建议（点出最值得优先投递的Top岗位和必须避开的坑）",\n'
+                '  "executive_summary": "130字以内策略总评",\n'
+                '  "decision_tips": ["建议1", "建议2", "建议3"],\n'
+                '  "risk_alerts": ["风险提醒1", "风险提醒2"],\n'
                 '  "job_reasons": {"JOB-01": "一句话精准推荐或劝退理由（25~45字）", ...}\n'
                 "}"
             )
             user_prompt = (
-                f"【求职意向偏好】期望城市：{preferences.get('cities')}；最低月薪：{preferences.get('min_salary_k')}K；"
-                f"偏好方向：{preferences.get('direction_keywords')}；排雷红线：{preferences.get('exclude_flags')}\n\n"
+                f"【归一化意愿权重】{ranking_res['normalized_weights']}\n"
+                f"【是否触发 0 命中冲突】{ranking_res['zero_match']}\n"
                 f"【批量算分排名结果】\n{compact_jobs}\n\n"
                 f"【RAG 避坑知识库】\n{rag_context}"
             )
             try:
                 parsed = self.llm.chat_json(system_prompt, user_prompt)
-                if isinstance(parsed.get("job_reasons"), dict):
-                    ai_advice = parsed
+                if isinstance(parsed.get("executive_summary"), str) and parsed["executive_summary"].strip():
+                    ai_advice = {
+                        "executive_summary": parsed["executive_summary"],
+                        "decision_tips": parsed.get("decision_tips") or ai_advice["decision_tips"],
+                        "risk_alerts": parsed.get("risk_alerts") or ai_advice["risk_alerts"],
+                        "job_reasons": parsed.get("job_reasons") if isinstance(parsed.get("job_reasons"), dict) else ai_advice["job_reasons"],
+                    }
                 traces.append(
                     TraceStep(
                         node="子智能体 E：岗位海选决策顾问",
                         tech_tag=f"多智能体协作（{self.llm.config.model}）",
                         status="success",
-                        detail="DeepSeek 已为全部候选岗位生成精准投递策略与逐岗推荐/劝退理由。",
+                        detail="DeepSeek 已结合意愿权重与排雷信号生成投递策略与逐岗点评。",
                     )
                 )
             except Exception as exc:
@@ -674,7 +699,7 @@ class JobPilotWorkflow:
                         node="子智能体 E（异常降级）",
                         tech_tag="异常处理分支",
                         status="warning",
-                        detail=f"大模型点评异常（{exc}），已自动使用规则点评兜底。",
+                        detail=f"大模型点评异常（{exc}），已自动使用确定性规则点评兜底。",
                     )
                 )
         else:
@@ -683,18 +708,20 @@ class JobPilotWorkflow:
                     node="子智能体 E：岗位海选决策顾问",
                     tech_tag="多智能体协作（离线演示模式）",
                     status="success",
-                    detail="已完成投递优先级策略与逐岗推荐/劝退点评。",
+                    detail="已基于 5 维意愿权重、四象限分布与排雷红线生成选岗策略与逐岗点评。",
                 )
             )
 
         reasons_map = ai_advice.get("job_reasons") or {}
-        for job in ranked:
-            job["ai_reason"] = reasons_map.get(job["id"]) or self._fallback_job_reason(job)
+        for job in ranking_res["scored_jobs"] + ranking_res["relaxed_candidates"]:
+            job["ai_reason"] = reasons_map.get(job["job_id"]) or self._fallback_job_reason(job)
 
         return {
-            "ranked_jobs": ranked,
-            "summary": summary,
+            "ranking": ranking_res,
+            "advice": ai_advice,
             "executive_summary": ai_advice.get("executive_summary", ""),
+            "decision_tips": ai_advice.get("decision_tips", []),
+            "risk_alerts": ai_advice.get("risk_alerts", []),
             "rag_hits": rag_hits,
             "traces": traces,
             "mcp_logs": self.mcp.recent_logs_json(6),
@@ -702,27 +729,76 @@ class JobPilotWorkflow:
 
     @staticmethod
     def _fallback_job_reason(job: Dict[str, Any]) -> str:
-        if job["risk_hits"]:
-            return f"触发排雷红线（{'/'.join(job['risk_hits'])}），存在较高入职风险，建议直接淘汰。"
-        if job["tier_code"] == "gold":
-            return f"技能匹配度（{job['skill_score']}分）与城市/薪资意向双高，强烈建议优先精修简历投递。"
-        if job["tier_code"] == "good":
-            miss = "、".join(job["missing_keywords"][:2]) or "项目深度"
-            return f"综合匹配良好，建议在简历中重点补强「{miss}」后作为核心冲刺岗投递。"
-        if job["tier_code"] == "watch":
-            return "技能或城市/薪资与个人意向存在一定偏差，可作为备选保底岗位观望。"
-        return "岗位核心技术栈或意向条件差距较大，投递转化率低，不建议投入精力。"
+        if job.get("risk_hits"):
+            return f"触发排雷红线（{'/'.join(job['risk_hits'])}），存在较高入职/作息风险，建议直接淘汰。"
+        quad = str(job.get("quadrant", ""))
+        if "黄金" in quad:
+            return f"意愿（{job['preference_score']}分）与能力（{job.get('ability_score', '-')}分）双高，强烈建议锁定后精修简历主投。"
+        if "梦想" in quad:
+            miss = "、".join(job.get("missing_keywords", [])[:2]) or "核心技术深度"
+            return f"高意愿高回报方向，建议针对缺失项「{miss}」补强后作为冲刺目标投递。"
+        if "稳妥" in quad:
+            return f"能力胜任度高（{job.get('ability_score', '-')}分），但薪资/作息或稳定性略折中，适合作为稳妥保底选项。"
+        return "意愿契合度与当前简历匹配度均偏低，投入产出比不高，建议暂缓。"
 
     @classmethod
-    def _demo_batch_advice(cls, ranked: List[Dict[str, Any]], summary: Dict[str, Any]) -> Dict[str, Any]:
-        top_names = "、".join(f"{j['company']}({j['title']})" for j in ranked[:2]) if ranked else "暂无"
-        risk_cnt = sum(1 for j in ranked if j["risk_hits"])
+    def _demo_batch_advice(
+        cls, ranking_res: Dict[str, Any], preferences: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        weights = ranking_res["normalized_weights"]
+        top_dim = max(weights.items(), key=lambda kv: kv[1])[0]
+        top_pct = int(round(weights[top_dim] * 100))
+
+        if ranking_res["zero_match"]:
+            relaxed = ranking_res["relaxed_candidates"]
+            best_alt = relaxed[0] if relaxed else {}
+            return {
+                "executive_summary": (
+                    f"您的核心权重倾向「{top_dim}（{top_pct}%）」，但当前叠加的硬约束相互排斥，导致 {ranking_res['total_jobs']} 个岗位中 0 个完全命中。"
+                    f"建议参考 Pareto 放宽方案微调 1 项条件（例如优先考虑折中榜首「{best_alt.get('company', '备选企业')}」）。"
+                ),
+                "decision_tips": [
+                    "明确“唯一不可妥协项”（如城市或绝不重度加班），将次要条件从硬过滤改为权重打分。",
+                    "若同时看重高薪与少加班，可重点关注外企研发中心或头部银行金融科技岗。",
+                    "选中下方折中备选岗位后，可直接点击「设为目标并去改简历」测试具体人岗差距。",
+                ],
+                "risk_alerts": [
+                    "警惕同时承诺“零基础高薪 + 岗前收费/签培训协议”的伪管培生岗位。",
+                    "引用 RAG 规范：签约前重点核对试用期工资（不得低于转正 80%）与合同约定工作地点。",
+                ],
+                "job_reasons": {
+                    j["job_id"]: cls._fallback_job_reason(j)
+                    for j in ranking_res["relaxed_candidates"]
+                },
+            }
+
+        scored = ranking_res["scored_jobs"]
+        normal_top = [j for j in scored if not j.get("is_risk_flagged")]
+        top_names = "、".join(f"{j['company']}（{j['title']}）" for j in normal_top[:2]) or "暂无"
+        q_counts = ranking_res["quadrant_counts"]
+        gold_cnt = q_counts.get("🌟 黄金首选岗", 0)
+        sprint_cnt = q_counts.get("🚀 梦想冲刺岗", 0)
+        risk_cnt = ranking_res.get("risk_count", 0)
+        top1_ref = normal_top[0] if normal_top else (scored[0] if scored else {})
+
         return {
             "executive_summary": (
-                f"本次共筛选 {summary['total']} 个岗位，已为您锁定 **{summary['gold']} 个黄金必投岗** 与 **{summary['good']} 个冲刺可投岗**，"
-                f"优先建议主攻 **{top_names}**；同时成功拦截了 **{risk_cnt} 个触发排雷红线的高风险/外包岗**，避免无效海投。"
+                f"在您的「{top_dim}（权重 {top_pct}%）」主导意愿下，共通过 **{ranking_res['passed_count']} 个**岗位："
+                f"锁定 **{gold_cnt} 个黄金首选岗** 与 **{sprint_cnt} 个梦想冲刺岗**（主推 **{top_names}**），"
+                f"并成功排雷预警 **{risk_cnt} 个外包/培训贷/高危岗**。"
             ),
-            "job_reasons": {j["id"]: cls._fallback_job_reason(j) for j in ranked},
+            "decision_tips": [
+                f"**优先主投**：先锁定 {top_names} 一键跳转到「简历诊断与重构」，补齐缺失关键词后优先投递。",
+                "**四象限分层**：黄金首选直接冲；梦想冲刺用 7 天计划补短板；稳妥保底作心态托底。",
+                "**一票排雷**：对标红的「🛑 高危排雷」岗位建议直接跳过，避免浪费校招宝贵投递机会。",
+            ],
+            "risk_alerts": [
+                f"榜首岗位作息评级为「{top1_ref.get('overtime_level', '待核实')}」、稳定性「{top1_ref.get('stability_level', '待核实')}」，锁定后建议顺手做一次「企业实时背调」。",
+                "引用 RAG 避雷指南：重点核对固定底薪与绩效比例，坚决拒签含培训贷、分期扣款的入职协议。",
+            ],
+            "job_reasons": {
+                j["job_id"]: cls._fallback_job_reason(j) for j in scored
+            },
         }
 
     @staticmethod

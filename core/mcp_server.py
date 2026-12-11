@@ -5,12 +5,12 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List
 
+from core.job_matcher import rank_jobs_by_preference
 from core.rag import LocalKnowledgeBase
 from core.tools import (
     calculate_match_metrics,
     render_resume_html,
     render_resume_pdf,
-    screen_jobs_batch,
     web_search_company,
 )
 
@@ -124,11 +124,15 @@ class JobPilotMCPServer:
         req_id = self._req_counter
         t0 = time.perf_counter()
 
-        # 脱敏/截断大文本用于协议日志预览
-        preview_args = {
-            k: (v[:80] + "..." if isinstance(v, str) and len(v) > 80 else v)
-            for k, v in arguments.items()
-        }
+        # 脱敏/截断大文本与列表用于协议日志预览
+        preview_args: Dict[str, Any] = {}
+        for k, v in arguments.items():
+            if isinstance(v, str) and len(v) > 80:
+                preview_args[k] = v[:80] + "..."
+            elif isinstance(v, list):
+                preview_args[k] = f"[{len(v)} 个岗位]"
+            else:
+                preview_args[k] = v
         rpc_request = {
             "jsonrpc": "2.0",
             "id": req_id,
@@ -178,16 +182,21 @@ class JobPilotMCPServer:
         return {"pdf_bytes": pdf_bytes, "html_str": html_str}
 
     def _handle_batch_screen(self, args: Dict[str, Any]) -> Dict[str, Any]:
-        return screen_jobs_batch(args["resume_text"], args["jobs"], args["preferences"])
+        return rank_jobs_by_preference(args["resume_text"], args["jobs"], args["preferences"])
 
     @staticmethod
     def _summarize_result(tool_name: str, result: Any) -> Dict[str, Any]:
         if tool_name == "batch_screen_jobs":
+            top_list = result.get("scored_jobs") or result.get("relaxed_candidates") or []
+            top_item = top_list[0] if top_list else {}
             return {
-                "summary": result["summary"],
+                "total_jobs": result.get("total_jobs", 0),
+                "passed_count": result.get("passed_count", 0),
+                "risk_count": result.get("risk_count", 0),
+                "zero_match": result.get("zero_match", False),
                 "top_job": (
-                    f"{result['ranked_jobs'][0]['company']} - {result['ranked_jobs'][0]['title']} ({result['ranked_jobs'][0]['final_score']}分)"
-                    if result["ranked_jobs"]
+                    f"{top_item.get('company', '')} - {top_item.get('title', '')} ({top_item.get('composite_score', 0)}分)"
+                    if top_item
                     else "none"
                 ),
             }
